@@ -1,5 +1,6 @@
 # Creates a draft release for a tag cs-YY.MM.DD (or cs-YY.MM.DD.N for a second release on the same day): builds and
-# tests all archives with the version of the tag (build.yml) and attaches them to the draft together with SHA256SUMS.txt.
+# tests all archives with the version of the tag (build.yml) and attaches them to the draft. GitHub shows the SHA-256
+# checksum of every attached file itself, so no file with checksums is attached.
 # The draft is published by hand on GitHub. Tags of the PowerShell version (ps-*) don't start this workflow.
 name: Release
 
@@ -58,8 +59,5 @@ jobs:
           if ($archives.Count -ne 7) {
               throw "Expected 7 archives, found $($archives.Count): $($archives.Name -join ', ')"
           }
-          # Hashes in the format of sha256sum (can be checked with "sha256sum -c SHA256SUMS.txt")
-          $sums = $archives | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name }
-          [System.IO.File]::WriteAllText("$PWD/dist/SHA256SUMS.txt", ($sums -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
-          gh release create $env:TAG --draft --verify-tag --title "GCIE $env:VERSION" --generate-notes @($archives.FullName) dist/SHA256SUMS.txt
+          gh release create $env:TAG --draft --verify-tag --title "GCIE $env:VERSION" --generate-notes @($archives.FullName)
           if ($LASTEXITCODE -ne 0) { throw "gh failed with exit code $LASTEXITCODE." }
