@@ -1,5 +1,5 @@
-"""Builds small synthetic GameCube test images (GCM with embedded TGCs, a GCM with ROMs in every byte order, and a
-standalone TGC).
+"""Builds small synthetic GameCube test images (GCM with embedded TGCs, a GCM with ROMs in every byte order, a GCM with
+names that point outside of the output folder, and a standalone TGC).
 
 Usage: python3 -I mkimg.py <outdir>
 
@@ -146,6 +146,14 @@ rom_tree = [
 ]
 with open(os.path.join(out, 'roms.gcm'), 'wb') as f:
     f.write(gcm(rom_tree, name='ROM TEST'))
+# Names with ".." that point outside of the output folder (the tests extract to a folder named "travout"):
+# "../escape.bin" on every system, "../TRAVOUT/x.bin" only where paths are case-sensitive (Linux)
+traversal_tree = [
+    ('ok.bin', b'ok'),
+    ('..', [('escape.bin', b'escape'), ('TRAVOUT', [('x.bin', b'x')])]),
+]
+with open(os.path.join(out, 'traversal.gcm'), 'wb') as f:
+    f.write(gcm(traversal_tree, name='TRAVERSAL TEST'))
 with open(os.path.join(out, 'standalone.tgc'), 'wb') as f:
     f.write(tgc(inner))
 print('ok')

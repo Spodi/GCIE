@@ -281,6 +281,19 @@ try {
         $r = Invoke-Program $gcie @('-', '-LiteralExtract', '-', '-NoPause') -InputLines @($image)
         Assert ($r.ExitCode -eq 1 -and ($r.Err -join ' ') -like '*only be given once*') '- for the file and for -LiteralExtract: rejected'
 
+        # Names with ".." must not write outside of the output folder. "../TRAVOUT" next to "travout" is another folder only
+        # where paths are case-sensitive (Linux), on Windows and macOS it is the output folder itself.
+        $travout = Join-Path $work 'travout'
+        $r = Invoke-Program $gcie @((Join-Path $images 'traversal.gcm'), '-Extract', '.', '-NoPause', '-NoUpdate', '-Destination', $travout)
+        $outside = @($r.Err | Where-Object { $_ -like '*points outside of the output folder*' }).Count
+        Assert ($r.ExitCode -eq 2 -and (Test-Path -LiteralPath (Join-Path $travout 'ok.bin')) -and !(Test-Path -LiteralPath (Join-Path $work 'escape.bin'))) '-Extract: "../escape.bin" not written outside of the output folder'
+        if ($IsLinux) {
+            Assert ($outside -eq 2 -and !(Test-Path -LiteralPath (Join-Path $work 'TRAVOUT'))) "-Extract: `"../TRAVOUT/x.bin`" rejected on a case-sensitive system ($outside rejected)"
+        }
+        else {
+            Assert ($outside -eq 1 -and (Test-Path -LiteralPath (Join-Path $travout 'x.bin'))) "-Extract: `"../TRAVOUT/x.bin`" is the output folder itself on a case-insensitive system ($outside rejected)"
+        }
+
         # ROMs get the extension of their byte order, unknown ones keep their name
         $out7 = Join-Path $work 'out7'
         $r = Invoke-Program $gcie @((Join-Path $images 'roms.gcm'), '-Extract', '.', '-NoPause', '-NoUpdate', '-Destination', $out7)

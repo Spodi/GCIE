@@ -358,7 +358,7 @@ namespace GC
             // Only comparable if both sides know a real path
             string streamPath = StreamUtil.GetPath(stream);
             if (streamPath != null && StreamUtil.HasPath(ImagePath)
-                && !string.Equals(System.IO.Path.GetFullPath(streamPath), System.IO.Path.GetFullPath(ImagePath), StringComparison.OrdinalIgnoreCase))
+                && !string.Equals(System.IO.Path.GetFullPath(streamPath), System.IO.Path.GetFullPath(ImagePath), PathComparison.Comparison))
             {
                 throw new ArgumentException("The stream belongs to \"" + streamPath + "\", but \"" + FullName + "\" is stored in \"" + ImagePath + "\".", nameof(stream));
             }

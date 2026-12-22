@@ -47,9 +47,9 @@ namespace GC
         private readonly ILog log;
         private readonly string root;
         // Files that are in the way of a folder. Each one is only reported once.
-        private readonly HashSet<string> blockingFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> blockingFiles = new HashSet<string>(PathComparison.Comparer);
         // Images opened by this exporter (for the overload without a stream), by path
-        private readonly Dictionary<string, FileStream> streams = new Dictionary<string, FileStream>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, FileStream> streams = new Dictionary<string, FileStream>(PathComparison.Comparer);
 
         /// <param name="destination">Output folder (relative paths are resolved against the current directory). Created when needed.</param>
         public FileExporter(string destination, bool force, ILog log)
@@ -186,8 +186,9 @@ namespace GC
         {
             relativePath = GetTargetPath(entry, stream, relativePath);
             string target = System.IO.Path.GetFullPath(System.IO.Path.Combine(Destination, relativePath));
-            // Names come from the image. Don't let them (e.g. with "..") point outside of the output folder.
-            if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            // Names come from the image. Don't let them (e.g. with "..") point outside of the output folder. Compared like the
+            // file system: on Linux, "../OUT" next to "out" is another folder.
+            if (!target.StartsWith(root, PathComparison.Comparison))
             {
                 throw new InvalidDataException("The path \"" + relativePath + "\" points outside of the output folder.");
             }

@@ -851,7 +851,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
         /// </summary>
         private static FileInfo ExportEntry(FileEntry entry, string relativePath, string outDir, Stream stream)
         {
-            if (exporter == null || exporter.Destination != Path.GetFullPath(outDir))
+            if (exporter == null || !string.Equals(exporter.Destination, Path.GetFullPath(outDir), PathComparison.Comparison))
             {
                 exporter = new FileExporter(outDir, force, Log);
             }

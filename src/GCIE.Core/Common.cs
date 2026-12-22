@@ -169,6 +169,24 @@ namespace GCIE
         }
     }
 
+    /// <summary>
+    /// How paths on disk are compared: case-insensitive on Windows and macOS (as their usual file systems NTFS and APFS
+    /// are), case-sensitive on all other systems (Linux). Exceptions, like a case-sensitive APFS volume or a Windows
+    /// folder with case sensitivity turned on, are not detected. Paths inside of an image are not affected by this.
+    /// </summary>
+    public static class PathComparison
+    {
+        public static readonly bool IgnoreCase =
+            System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows)
+            || System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.OSX);
+
+        /// <summary>For string.Equals, StartsWith and the like.</summary>
+        public static StringComparison Comparison => IgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        /// <summary>For dictionaries and sets of paths.</summary>
+        public static StringComparer Comparer => IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    }
+
     /// <summary>Folders used by GCIE.</summary>
     public static class AppPaths
     {
