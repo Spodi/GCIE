@@ -6,8 +6,9 @@ namespace GC
     public enum SystemID
     {
         GameCube = 0x47,    // G
-        Promotional = 0x44, // D
-        GBAPlayer = 0x55,   // U
+        Demo = 0x44,        // D: demo discs and the Ocarina of Time Master Quest disc (YAGCD: maybe emulated/ported/promotional titles)
+        GBAPlayer = 0x55,   // U: Game Boy Player start-up disc
+        Promotional = 0x50, // P: promotional discs (Dolphin wiki, WiiBrew)
     }
 
     /// <summary>
@@ -38,7 +39,7 @@ namespace GC
         Russia = 0x52,              // R
         Spain = 0x53,               // S
         Import_USAToKorea = 0x54,   // T: Wii Virtual Console
-        Australia = 0x55,           // U: also other European languages
+        Australia = 0x55,           // U: also other European languages, e.g. the European Master Quest disc
         Scandinavia = 0x56,         // V
         Korea_W = 0x57,             // W: Korea on GameCube (Dolphin), Taiwan/Hong Kong/Macau on the Wii
         Special_X = 0x58,           // X: other European languages or US special releases
