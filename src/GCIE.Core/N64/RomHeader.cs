@@ -14,9 +14,14 @@ namespace N64
         Aleck64GamePak = 0x5a, // Z
     }
 
+    /// <summary>
+    /// Region codes (4th character of the game code), as listed on the ROM header page of the n64brew wiki.
+    /// GameCode.RegionCode always keeps the letter itself.
+    /// </summary>
     public enum RegionCode
     {
-        All = 0x41,          // A
+        Beta = 0x37,         // 7 (en64 wiki)
+        All = 0x41,          // A: the en64 wiki lists it as "Asian (NTSC)"
         Brazil = 0x42,       // B
         China = 0x43,        // C
         Germany = 0x44,      // D

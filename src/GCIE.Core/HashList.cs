@@ -97,6 +97,7 @@ namespace GCIE
                 header = new JsonObject
                 {
                     { "GameCode", N64_Header.GameCode.ToString() },
+                    { "RegionCode", N64_Header.GameCode.RegionCode },
                     { "Region", N64_Header.GameCode.Region },
                     { "GameName", N64_Header.GameName },
                     { "Version", N64_Header.Version },

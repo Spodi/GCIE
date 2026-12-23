@@ -48,7 +48,7 @@ try {
     finally {
         Pop-Location
     }
-    Assert ($disc -is [GC.Disc] -and $disc.Header.GameCode.Region -eq 'Europe_P') 'Get-GCImage with a relative path'
+    Assert ($disc -is [GC.Disc] -and $disc.Header.GameCode.Region -eq 'Europe') 'Get-GCImage with a relative path'
 
     $files = @(Get-GCFile $image -WarningAction SilentlyContinue)
     Assert ($files.Count -eq 11) "Get-GCFile: 11 files ($($files.Count))"

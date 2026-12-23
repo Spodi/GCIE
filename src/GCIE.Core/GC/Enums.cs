@@ -10,34 +10,40 @@ namespace GC
         GBAPlayer = 0x55,   // U
     }
 
+    /// <summary>
+    /// Region codes (4th character of the game code). Names follow the GameID page of the Dolphin wiki and Dolphin's
+    /// source code (DiscIO/Enums.cpp). Retail GameCube discs only use a few of them (mostly E, J, P, D, F, I, S, H, U, X);
+    /// the others come from the Wii and its Virtual Console and are listed so that their names are known.
+    /// GameCode.RegionCode always keeps the letter itself.
+    /// </summary>
     public enum RegionCode
     {
-        All = 0x41,          // A
-        Brazil = 0x42,       // B
-        China = 0x43,        // C
-        Germany = 0x44,      // D
-        NorthAmerica = 0x45, // E
-        France = 0x46,       // F
-        Gateway_NTSC = 0x47, // G
-        Netherlands = 0x48,  // H
-        Italy = 0x49,        // I
-        Japan = 0x4a,        // J
-        Korea = 0x4b,        // K
-        Gateway_PAL = 0x4c,  // L
-        Unknown_M = 0x4d,    // M
-        Canada = 0x4e,       // N
-        Unknown_O = 0x4f,    // O
-        Europe_P = 0x50,     // P
-        Unknown_Q = 0x51,    // Q
-        Unknown_R = 0x52,    // R
-        Spain = 0x53,        // S
-        Unknown_T = 0x54,    // T
-        Australia = 0x55,    // U
-        Unknown_V = 0x56,    // V
-        Scandinavia = 0x57,  // W
-        Europe_X = 0x58,     // X
-        Europe_Y = 0x59,     // Y
-        Europe_Z = 0x5a,     // Z
+        All = 0x41,                 // A
+        Unknown_B = 0x42,           // B: Wii, a single Virtual Console title (North America)
+        Unknown_C = 0x43,           // C
+        Germany = 0x44,             // D
+        NorthAmerica = 0x45,        // E: Korea on GameCube discs from revision 0x30 on (Dolphin), not covered by this enum
+        France = 0x46,              // F
+        Unknown_G = 0x47,           // G
+        Netherlands = 0x48,         // H: also other European languages
+        Italy = 0x49,               // I
+        Japan = 0x4a,               // J
+        Korea = 0x4b,               // K
+        Import_JapanToPAL = 0x4c,   // L: Wii
+        Import_USAToPAL = 0x4d,     // M: Wii
+        Import_JapanToNTSC = 0x4e,  // N: Wii
+        Unknown_O = 0x4f,           // O
+        Europe = 0x50,              // P: Europe and other PAL regions such as Australia
+        Import_JapanToKorea = 0x51, // Q: Wii Virtual Console
+        Russia = 0x52,              // R
+        Spain = 0x53,               // S
+        Import_USAToKorea = 0x54,   // T: Wii Virtual Console
+        Australia = 0x55,           // U: also other European languages
+        Scandinavia = 0x56,         // V
+        Korea_W = 0x57,             // W: Korea on GameCube (Dolphin), Taiwan/Hong Kong/Macau on the Wii
+        Special_X = 0x58,           // X: other European languages or US special releases
+        Special_Y = 0x59,           // Y: like X
+        Special_Z = 0x5a,           // Z: like X
     }
 
     /// <summary>Type of an FST entry, as stored in its directory flag.</summary>
