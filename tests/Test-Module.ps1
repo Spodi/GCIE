@@ -100,6 +100,34 @@ try {
         Assert ($help.Synopsis -notmatch '^\s*\S+\s+\[' -and $help.Synopsis.Length -gt 10 -and $exampleCount -ge 1) "Get-Help $($command): synopsis and $exampleCount example(s)"
     }
 
+    # --- Json (own reader and writer, no .NET package) ---
+    # Only ASCII and \u escapes: a quote, backslash, line break, control character, umlaut, kanji and an emoji (surrogate pair)
+    $json = '{"text":"\"\\\/\n\u0001\u00E4\u65E5\uD83D\uDE00","n":[0,-12,9223372036854775807,1.5,-2.5e-3],"b":[true,false,null],"e":[{},[],""]}'
+    $value = [GCIE.Json]::Parse($json)
+    $expected = $json | ConvertFrom-Json
+    $sameNumbers = @(0..4 | Where-Object { [double]$value['n'][$_] -ne [double]$expected.n[$_] }).Count -eq 0
+    Assert ($value['text'] -ceq $expected.text -and $value['n'].Count -eq 5 -and $sameNumbers -and $value['n'][2] -eq [long]::MaxValue) 'Json: reads the same as ConvertFrom-Json'
+    Assert ($value['b'][0] -eq $true -and $value['b'][1] -eq $false -and $null -eq $value['b'][2] -and $value['e'].Count -eq 3 -and $value['TEXT'] -ceq $value['text']) 'Json: literals, empty values, keys ignore case'
+    foreach ($indent in $true, $false) {
+        foreach ($asciiOnly in $true, $false) {
+            $written = [GCIE.Json]::Serialize($value, $indent, $asciiOnly)
+            $again = [GCIE.Json]::Serialize([GCIE.Json]::Parse($written), $indent, $asciiOnly)
+            $isAscii = $written -notmatch '[^\x00-\x7F]'
+            Assert ($written -ceq $again -and ($written | ConvertFrom-Json).text -ceq $expected.text -and $isAscii -eq $asciiOnly) "Json: written and read again (indent: $indent, ASCII only: $asciiOnly)"
+        }
+    }
+    Assert ([GCIE.Json]::Parse([string][char]0xFEFF + '{"a":1}')['a'] -eq 1) 'Json: BOM at the start'
+    $accepted = @('', ' ', '{', '[', '[1', '[1,]', '[,1]', '[1 2]', '{"a"}', '{"a":}', '{"a":1,}', '{a:1}', "{'a':1}", '"abc', '"\x"', '"\u12G4"', '"\u12', 'tru', 'True', 'nul', '-', '+1', '.5', '1e', '1.2.3', '[1]]', '1 2', '// c' |
+        Where-Object {
+            try { [void][GCIE.Json]::Parse($_); $true }
+            catch { $_.Exception.InnerException -isnot [System.FormatException] }
+        })
+    Assert ($accepted.Count -eq 0) "Json: invalid text is rejected ($($accepted -join ' | '))"
+    # Far more levels than the stack could hold: must be an error, not a crash
+    $message = $null
+    try { [void][GCIE.Json]::Parse('[' * 200000) } catch { $message = $_.Exception.InnerException.Message }
+    Assert ($message -like '*nested too deeply*' -and $null -ne [GCIE.Json]::Parse(('[' * 100) + (']' * 100))) 'Json: limit for nested values'
+
     # --- Examples ---
     $r = @(& (Join-Path $examples 'Export-Roms.ps1') $image -Destination (Join-Path $WorkFolder 'ex-roms') -NoUpdate -WarningAction SilentlyContinue)
     Assert ($r.Count -eq 3) 'Example Export-Roms.ps1'

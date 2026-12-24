@@ -10,6 +10,7 @@ namespace GCIE
     /// Minimal JSON reader and writer. No reflection, so it works the same in .NET Framework and in trimmed .NET builds,
     /// and it needs no extra package.
     /// Reading gives: JsonObject (keys ignore case, like PowerShell properties), List&lt;object&gt;, string, long, double, bool or null.
+    /// The reader is a bit more tolerant than the standard: it accepts numbers like 01 or 1. and unescaped control characters.
     /// Writing accepts these, plus other integer types, DateTimeOffset/DateTime (ISO 8601) and any IEnumerable.
     /// </summary>
     public static class Json
@@ -176,14 +177,19 @@ namespace GCIE
 
         private sealed class Reader
         {
+            // Every level needs space on the stack. Without a limit, a broken or malicious text with many thousand levels
+            // would end the whole program with a stack overflow, which can't be caught. GCIE itself needs only a few levels.
+            private const int MaxDepth = 100;
+
             private readonly string text;
             private int pos;
+            private int depth;
 
             public Reader(string text)
             {
                 this.text = text ?? throw new ArgumentNullException(nameof(text));
                 // A BOM at the start is not part of the JSON (files written by Windows PowerShell 5.1 can have one)
-                if (this.text.Length > 0 && this.text[0] == '﻿')
+                if (this.text.Length > 0 && this.text[0] == '\uFEFF')
                 {
                     pos = 1;
                 }
@@ -213,8 +219,16 @@ namespace GCIE
                 char c = text[pos];
                 switch (c)
                 {
-                    case '{': return ReadObject();
-                    case '[': return ReadArray();
+                    case '{':
+                    case '[':
+                        if (depth >= MaxDepth)
+                        {
+                            throw Error("The JSON text is nested too deeply (more than " + MaxDepth + " levels)");
+                        }
+                        depth++;
+                        object container = c == '{' ? (object)ReadObject() : ReadArray();
+                        depth--;
+                        return container;
                     case '"': return ReadString();
                     case 't': Expect("true"); return true;
                     case 'f': Expect("false"); return false;
