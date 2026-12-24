@@ -169,6 +169,7 @@ namespace GCIE
         {
             List<SupportedHash> old = null;
             DateTimeOffset? lastUpdate = null;
+            TextFile.FinishInterruptedWrite(hashFile);
             if (File.Exists(hashFile))
             {
                 try
@@ -502,6 +503,7 @@ namespace GCIE
         private object InvokeGitHubRestRequest(HttpClient client, string uri)
         {
             RateLimits rates = new RateLimits();
+            TextFile.FinishInterruptedWrite(rateLimitFile);
             if (File.Exists(rateLimitFile))
             {
                 try
@@ -638,6 +640,27 @@ namespace GCIE
                 File.Delete(path);
             }
             File.Move(tmpPath, path);
+        }
+
+        /// <summary>
+        /// Call before reading a file written by WriteAtomic. If the program ended after the old file was deleted, but before
+        /// the new one was moved in its place, only the temp file is left. It is moved now.
+        /// </summary>
+        public static void FinishInterruptedWrite(string path)
+        {
+            string tmpPath = path + ".tmp";
+            if (File.Exists(path) || !File.Exists(tmpPath))
+            {
+                return;
+            }
+            try
+            {
+                File.Move(tmpPath, path);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // E.g. another GCIE is writing it right now. Go on as if there was no file.
+            }
         }
     }
 }

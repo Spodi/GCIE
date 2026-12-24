@@ -193,7 +193,12 @@ try {
         Assert (@($other.Matches).Count -eq 0 -and $other.ListAvailable) 'Matches: ROM in no list'
         $r = Invoke-Program $gcie @($romPaths[0], '-NoPause', '-NoUpdate')
         Assert (@($r.Out | Where-Object { $_ -match '^Match +: TestPort 1\.0, Test ROM$' }).Count -eq 1 -and @($r.Out | Where-Object { $_ -match '^Match +: ' }).Count -eq 2) 'Text output: one Match line per list'
-        Remove-Item -LiteralPath (Join-Path $env:GCIE_CACHE_DIR 'Hashes.json')
+        # An interrupted write left only the temp file: it is used and gets its real name
+        $hashFile = Join-Path $env:GCIE_CACHE_DIR 'Hashes.json'
+        Move-Item -LiteralPath $hashFile -Destination "$hashFile.tmp"
+        $r = Invoke-Program $gcie @($romPaths[0], '-NoPause', '-NoUpdate')
+        Assert (@($r.Out | Where-Object { $_ -match '^Match +: ' }).Count -eq 2 -and (Test-Path -LiteralPath $hashFile) -and !(Test-Path -LiteralPath "$hashFile.tmp")) 'Only Hashes.json.tmp left: renamed and used'
+        Remove-Item -LiteralPath $hashFile
         $r = Invoke-Program $gcie @($romPaths[0], '-NoPause', '-NoUpdate')
         Assert (@($r.Out | Where-Object { $_ -match '^Match +: \(no list available\)$' }).Count -eq 1) 'Text output without any list: (no list available)'
 
