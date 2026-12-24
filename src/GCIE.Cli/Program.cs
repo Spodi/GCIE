@@ -357,6 +357,18 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             return false;
         }
 
+        /// <summary>
+        /// Starts the ROM check before the first file is written if ROMs are among the files to extract (by their output
+        /// names), so the update of the lists runs while the files are written. Without ROMs, GitHub is not asked at all.
+        /// </summary>
+        private static void StartHashCheckFor(IEnumerable<string> outputNames)
+        {
+            if (outputNames.Any(FileExporter.IsRomFileName))
+            {
+                GetHashCheck();
+            }
+        }
+
         private static HashCheck GetHashCheck()
         {
             if (hashCheck == null)
@@ -449,17 +461,16 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 }
                 else
                 {
-                    bool found = false;
-                    foreach (FileEntry entry in list)
+                    List<KeyValuePair<FileEntry, string>> roms = list
+                        .Select(e => new KeyValuePair<FileEntry, string>(e, KnownRoms.GetOutputName(e.Name)))
+                        .Where(r => r.Value != null)
+                        .ToList();
+                    StartHashCheckFor(roms.Select(r => r.Value));
+                    foreach (KeyValuePair<FileEntry, string> rom in roms)
                     {
-                        string romName = KnownRoms.GetOutputName(entry.Name);
-                        if (romName != null)
-                        {
-                            found = true;
-                            AddExtractedFile(ExportEntry(entry, romName, outDir, stream));
-                        }
+                        AddExtractedFile(ExportEntry(rom.Key, rom.Value, outDir, stream));
                     }
-                    if (!found)
+                    if (roms.Count == 0)
                     {
                         Log.Error("Could not find any supported OoT, MQ or MM ROM in \"" + fileInfo.Name + "\".");
                         imageError = true;
@@ -643,6 +654,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             }
             if (selected.Count > 0)
             {
+                StartHashCheckFor(selected.Select(e => e.Name));
                 foreach (FileEntry entry in selected)
                 {
                     AddExtractedFile(ExportEntry(entry, null, outDir, stream));
@@ -710,6 +722,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 imageError = true;
                 return;
             }
+            StartHashCheckFor(selected.Select(e => e.Name));
             foreach (FileEntry entry in selected)
             {
                 AddExtractedFile(ExportEntry(entry, null, outDir, stream));
@@ -954,8 +967,9 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             input.CompleteAdding();
             if (queued == 0)
             {
-                // No ROM was passed on (none found, none extracted or an error before): nothing to check, so don't wait
-                // for the update. The task runs on a background thread and ends with the program (files are written atomically).
+                // The check was started before the extraction, but no ROM arrived (e.g. its export failed): nothing to
+                // check, so don't wait for the update. The task runs on a background thread and ends with the program.
+                // If that happens just while the list is replaced, the next run finishes it (TextFile.FinishInterruptedWrite).
                 Receive();
                 return new HashCheckSummary();
             }
