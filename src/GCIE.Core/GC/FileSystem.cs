@@ -168,7 +168,7 @@ namespace GC
             // avoids reading garbage for a corrupt entry count.
             if (entryCount < 1 || (long)entryCount * FSEntryRaw.Length > fstSize)
             {
-                throw new InvalidDataException("Invalid FST: " + entryCount + " entries do not fit into the FST size of " + fstSize + " bytes.");
+                throw new InvalidDataException("The file table (FST) of the image is damaged: " + entryCount + " entries do not fit into the FST size of " + fstSize + " bytes.");
             }
 
             List<FSEntry> entries = new List<FSEntry>((int)entryCount - 1);
@@ -188,7 +188,7 @@ namespace GC
                 byte flag = buffer[0];
                 if (flag > 1)
                 {
-                    throw new InvalidDataException("Invalid FST: entry " + i + " has an unknown type flag (" + flag + ").");
+                    throw new InvalidDataException("The file table (FST) of the image is damaged: entry " + i + " has an unknown type flag (" + flag + ").");
                 }
                 FSEntry entry;
                 if (flag == (byte)FSEntryType.Directory)
@@ -226,7 +226,7 @@ namespace GC
                 int start = (int)entry.NameOffsetIntoStringTable;
                 if (start > stringTable.Length)
                 {
-                    throw new InvalidDataException("Invalid FST: the name of entry " + entry.Index + " points outside of the string table.");
+                    throw new InvalidDataException("The file table (FST) of the image is damaged: the name of entry " + entry.Index + " points outside of the string table.");
                 }
                 int end = Array.IndexOf(stringTable, (byte)0, start);
                 if (end < 0)
@@ -237,7 +237,7 @@ namespace GC
 
                 if (!dirPath.TryGetValue(entry.ParentDirIndex, out string relativePath))
                 {
-                    throw new InvalidDataException("Invalid FST: the parent directory of entry " + entry.Index + " does not come before it.");
+                    throw new InvalidDataException("The file table (FST) of the image is damaged: the parent directory of entry " + entry.Index + " does not come before it.");
                 }
                 entry.RelativePath = relativePath;
                 if (entry is DirectoryEntry)

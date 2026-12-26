@@ -58,5 +58,11 @@ namespace GC
             if (ByteArrays.StartsWith(buffer, 0x1C, DiscHeader.Magic)) { return ImageFormat.GCM; }
             return ImageFormat.Unknown;
         }
+
+        /// <summary>Text for the user about a compressed format (GCZ, CISO, WIA, RVZ).</summary>
+        public static string GetNotSupportedMessage(ImageFormat format)
+        {
+            return format + " images are not supported. Use Dolphin to convert the image to ISO, or to extract the TGC file you need.";
+        }
     }
 }

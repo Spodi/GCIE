@@ -3,7 +3,7 @@ GCIE extracts and lists files in uncompressed GameCube disc images (GCM/ISO) and
 
 The extracted ROMs are verified against the lists of supported ROMs of Ship of Harkinian and 2 Ship 2 Harkinian. Existing N64 ROMs can be verified in the same way, for example ROMs dumped from a cartridge.
 
-GCIE detects the type of each file from its content. The file extension is not relevant. Compressed image formats (GCZ, CISO, WIA, RVZ) are not supported and must first be converted to ISO with Dolphin.
+GCIE detects the type of each file from its content. The file extension is not relevant. Compressed image formats (GCZ, CISO, WIA, RVZ) are not supported. Dolphin can convert them to ISO or extract the TGC file that contains the ROM, which GCIE can then open.
 
 ## Download
 The archives are available on the [releases page](https://github.com/Spodi/GCIE/releases).

@@ -148,7 +148,7 @@ namespace GCIE.PowerShell
                 case GC.ImageFormat.Unknown:
                     throw new InvalidDataException("\"" + System.IO.Path.GetFileName(path) + "\" is neither a GameCube disc image (iso / gcm) nor a TGC file.");
                 default:
-                    throw new NotSupportedException(format + " images are not supported. Please convert the image to ISO with Dolphin first.");
+                    throw new NotSupportedException(GC.ImageFile.GetNotSupportedMessage(format));
             }
             foreach (GC.FSEntry entry in entries)
             {

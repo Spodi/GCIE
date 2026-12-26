@@ -37,7 +37,7 @@ This cmdlet has no aliases.
 
 Reads the header and the complete file system of a GameCube disc image (uncompressed GCM/ISO) or a standalone TGC file. TGC files inside the image are read, too, also nested ones.
 
-The format is detected from the file content, the file extension is not relevant. Compressed formats (GCZ, CISO, WIA, RVZ) are not supported and must first be converted to ISO with Dolphin. TGC files that cannot be read are reported as warnings and treated as regular files.
+The format is detected from the file content, the file extension is not relevant. Compressed formats (GCZ, CISO, WIA, RVZ) are not supported. Dolphin can convert them to ISO or extract the TGC file you need from them. TGC files that cannot be read are reported as warnings and treated as regular files.
 
 To get the files as a flat list, use Get-GCFile.
 

@@ -338,7 +338,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             }
             if (format != ImageFormat.Unknown)
             {
-                Log.Error("\"" + Path.GetFileName(fullPath) + "\": " + format + " images are not supported. Please convert the image to ISO with Dolphin first.");
+                Log.Error("\"" + Path.GetFileName(fullPath) + "\": " + ImageFile.GetNotSupportedMessage(format));
                 return false;
             }
             bool romByName = RomExtensions.Any(e => string.Equals(Path.GetExtension(fullPath), e, StringComparison.OrdinalIgnoreCase));
