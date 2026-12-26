@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GCIE – GameCube Image Extractor</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#f4f4f8, #15151c); --card: light-dark(#fff, #20202b); --text: light-dark(#1d1c28, #ececf4);
+  --dim: light-dark(#62607a, #a3a1ba); --line: light-dark(#d9d8e4, #373648); --accent: light-dark(#5a4bb5, #a99cf5); --on-accent: light-dark(#fff, #17151f);
+  --good: light-dark(#1b7045, #6fd3a0); --bad: light-dark(#b3261e, #ff9a92); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1rem 3rem; }
+h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 .4rem; }
+h2 { font-size: 1.25rem; margin: 0; overflow-wrap: anywhere; }
+h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
+p { margin: 0; }
+.dim, .meta, #details, #kind { color: var(--dim); }
+#drop { display: block; margin: 1.75rem 0 1rem; padding: 2.5rem 1rem; text-align: center; border: 2px dashed var(--line); border-radius: 12px;
+  background: var(--card); cursor: pointer; }
+#drop:hover, #drop.over, #drop:focus-within { border-color: var(--accent); }
+#drop strong { color: var(--accent); }
+#file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#status { min-height: 1.5rem; }
+#status.error { color: var(--bad); }
+#result { margin-top: 1rem; }
+#kind, .meta, #details { font-size: .875rem; }
+#roms { margin-top: 1rem; display: grid; gap: .75rem; }
+.rom { display: flex; gap: 1rem; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; }
+.text { flex: 1; min-width: 0; }
+.path, .sha { overflow-wrap: anywhere; }
+.sha { font-family: ui-monospace, Consolas, monospace; font-size: .8rem; }
+.match { margin: .3rem 0; }
+.good { color: var(--good); font-weight: 600; }
+.bad { color: var(--bad); }
+button { font: inherit; font-weight: 600; padding: .6rem 1.2rem; min-height: 44px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+button:focus-visible, #drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+footer { margin-top: 2.5rem; font-size: .875rem; }
+a { color: var(--accent); }
+@media (max-width: 30rem) { .rom { flex-direction: column; align-items: stretch; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>GameCube Image Extractor</h1>
+  <p class="dim">Finds the Ocarina of Time, Master Quest and Majora’s Mask ROMs in a GameCube image. Your file stays on your computer.</p>
+  <label id="drop">
+    <input id="file" type="file" aria-describedby="hint">
+    <span><strong>Choose a file</strong> or drop it here</span><br>
+    <span id="hint" class="dim">ISO, GCM or TGC image, or an N64 ROM to check</span>
+  </label>
+  <p id="status" role="status"></p>
+  <section id="result" hidden>
+    <p id="kind"></p>
+    <h2 id="title"></h2>
+    <p id="details"></p>
+    <div id="roms"></div>
+  </section>
+  <footer class="dim">The lists of supported ROMs are downloaded from the Harbour Masters repositories on GitHub. <a href="https://github.com/Spodi/GCIE">GCIE on GitHub</a></footer>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>

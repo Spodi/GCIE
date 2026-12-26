@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices.JavaScript;
+using System.Text;
+using System.Threading.Tasks;
+using GC;
+using N64;
+
+[assembly: System.Runtime.Versioning.SupportedOSPlatform("browser")]
+
+namespace GCIE.Web
+{
+    /// <summary>
+    /// What the web page can call. Everything goes back and forth as JSON text. The data of the ROMs never passes through
+    /// here: the page gets their offsets and cuts them out of the file itself.
+    /// </summary>
+    public static partial class Program
+    {
+        private static readonly ILog log = new ConsoleLog();
+        private static SupportedRoms lists = new SupportedRoms();
+
+        public static void Main()
+        {
+            // The trimmer can't see the lookup at runtime in GCIE.Core, so the code pages are registered here (Shift-JIS)
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        }
+
+        /// <summary>Reads an image (GCM/ISO, TGC) or a ROM and lists the ROMs with their position in the file.</summary>
+        [JSExport]
+        internal static string Open(string name, [JSMarshalAs<JSType.Number>] long size)
+        {
+            BrowserFileStream stream = new BrowserFileStream(size);
+            JsonObject result = new JsonObject { { "FileName", name } };
+            RomByteOrder order = size >= 4 ? RomHeader.GetByteOrder(stream) : RomByteOrder.Unknown;
+            if (order != RomByteOrder.Unknown || name.EndsWith(".z64", StringComparison.OrdinalIgnoreCase))
+            {
+                result["Kind"] = "N64 ROM";
+                result["Files"] = 1;
+                result["Roms"] = new List<object> { DescribeRom(stream, name, null, 0, size, order) };
+                return Json.Serialize(result, false);
+            }
+
+            FSEntry[] entries;
+            ImageFormat format = ImageFile.GetFormat(stream);
+            switch (format)
+            {
+                case ImageFormat.GCM:
+                    Disc disc = new Disc(stream);
+                    entries = disc.GetAllEntries();
+                    result["Kind"] = "GameCube disc image";
+                    result["GameName"] = disc.Header.GameName;
+                    result["GameCode"] = disc.Header.GameCode.ToString();
+                    result["Region"] = disc.Header.GameCode.Region;
+                    break;
+                case ImageFormat.TGC:
+                    entries = new TGC(stream).GetAllEntries();
+                    result["Kind"] = "TGC image";
+                    break;
+                case ImageFormat.Unknown:
+                    throw new InvalidDataException("This is neither a GameCube image (ISO, GCM, TGC) nor an N64 ROM.");
+                default:
+                    throw new InvalidDataException("This is a compressed image (" + format + "). Convert it to ISO first, for example with Dolphin.");
+            }
+
+            FileEntry[] files = entries.OfType<FileEntry>().ToArray();
+            result["Files"] = files.Length;
+            List<object> roms = new List<object>();
+            foreach (FileEntry file in files)
+            {
+                string romName = KnownRoms.GetOutputName(file.Name);
+                if (romName != null)
+                {
+                    roms.Add(DescribeRom(stream, FileExporter.GetTargetPath(file, stream, romName), file.FullName, file.FileOffset, file.Size,
+                        FileExporter.GetRomByteOrder(file, stream)));
+                }
+            }
+            result["Roms"] = roms;
+            return Json.Serialize(result, false);
+        }
+
+        /// <summary>
+        /// Loads the lists of supported ROMs, from GitHub if the ones the page kept are older than an hour.
+        /// Returns { Cache: text for the page to keep, Available, Complete }.
+        /// </summary>
+        [JSExport]
+        internal static async Task<string> LoadLists(string cached)
+        {
+            SupportedRoms old = null;
+            if (!string.IsNullOrEmpty(cached))
+            {
+                try
+                {
+                    old = SupportedRoms.Parse(cached);
+                }
+                catch (FormatException e)
+                {
+                    log.Warning("Could not read the kept lists of supported ROMs: " + e.Message);
+                }
+            }
+            lists = old != null && old.Hashes.Count > 0 && !old.IsOutdated ? old : await SupportedRoms.UpdateAsync(old, FetchText, log);
+            return Json.Serialize(new JsonObject
+            {
+                { "Cache", lists.Hashes.Count > 0 ? lists.Serialize() : null },
+                { "Available", lists.Hashes.Count > 0 },
+                { "Complete", !lists.UpdateFailed },
+            }, false);
+        }
+
+        /// <summary>The lists that contain the SHA1, as an array of texts. LoadLists has to be called before.</summary>
+        [JSExport]
+        internal static string Match(string sha1)
+        {
+            return Json.Serialize(lists.Find(sha1).Select(m => m.ToString()).ToList(), false);
+        }
+
+        // .NET can't wait for a download in the browser, so it is left to the browser itself
+        [JSImport("fetchText", "worker.js")]
+        private static partial Task<string> FetchText(string uri);
+
+        private static JsonObject DescribeRom(Stream stream, string name, string path, long offset, long size, RomByteOrder order)
+        {
+            JsonObject rom = new JsonObject
+            {
+                { "Name", name }, { "Path", path }, { "Offset", offset }, { "Size", size }, { "ByteOrder", order.ToString() },
+                { "InFile", offset + size <= stream.Length },
+            };
+            if ((order == RomByteOrder.BigEndian || order == RomByteOrder.Unknown) && size >= RomHeader.Length)
+            {
+                byte[] buffer = new byte[RomHeader.Length];
+                stream.Seek(offset, SeekOrigin.Begin);
+                if (StreamUtil.ReadBlock(stream, buffer, buffer.Length) == buffer.Length)
+                {
+                    RomHeader header = new RomHeader(buffer);
+                    rom["GameName"] = header.GameName;
+                    rom["GameCode"] = header.GameCode.ToString();
+                    rom["Region"] = header.GameCode.Region;
+                    rom["Version"] = header.Version;
+                }
+            }
+            return rom;
+        }
+    }
+
+    /// <summary>Messages for the console of the browser.</summary>
+    internal sealed class ConsoleLog : ILog
+    {
+        public void Info(string message) => Console.WriteLine(message);
+        public void Verbose(string message) => Console.WriteLine(message);
+        public void Warning(string message) => Console.WriteLine("WARNING: " + message);
+        public void Error(string message) => Console.Error.WriteLine(message);
+    }
+}

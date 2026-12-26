@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+  <!--
+    Web app: runs GCIE in the browser with .NET for WebAssembly. A static web page, no server needed besides one that hands out
+    the files. As in the console program, the sources of GCIE.Core are compiled in.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>GCIE.Web</AssemblyName>
+    <RootNamespace>GCIE.Web</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Needed by the generated code of JSImport and JSExport -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Everything below keeps the download small -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <DebuggerSupport>false</DebuggerSupport>
+    <EventSourceSupport>false</EventSourceSupport>
+    <DebugType>none</DebugType>
+    <!-- No additional .gz and .br files: a web server that compresses does it itself -->
+    <CompressionEnabled>false</CompressionEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\GCIE.Core\**\*.cs" Exclude="..\GCIE.Core\obj\**;..\GCIE.Core\bin\**;..\GCIE.Core\PowerShell\**" />
+    <Compile Include="*.cs" />
+  </ItemGroup>
+
+</Project>
