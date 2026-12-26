@@ -1,0 +1,259 @@
+"""Tests the built web app (src/GCIE.Web) in real browsers.
+
+Usage: python3 tests/test_webapp.py <wwwroot> [browser ...]     (default: chromium firefox)
+
+Requires PowerShell 7 (pwsh), which starts the page with src/GCIE.Web/Start-WebApp.ps1, and Playwright:
+    pip install playwright
+    python3 -m playwright install chromium firefox
+
+GitHub is never asked: the lists of supported ROMs are answered by the test itself.
+"""
+import hashlib
+import os
+import pathlib
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+TIMEOUT = 60000
+root = pathlib.Path(__file__).resolve().parent.parent
+failed = 0
+
+
+def check(condition, name, detail=''):
+    global failed
+    if not condition:
+        failed += 1
+    print(('PASS  ' if condition else 'FAIL  ') + name + (f' ({detail})' if detail and not condition else ''), flush=True)
+
+
+class GitHub:
+    """Answers the requests of the page instead of GitHub."""
+
+    def __init__(self, context, sha1):
+        self.sha1 = sha1
+        self.online = True
+        self.requests = []
+        context.route('https://api.github.com/**', self.answer)
+        context.route('https://raw.githubusercontent.com/**', self.answer)
+
+    def answer(self, route):
+        url = route.request.url
+        self.requests.append((route.request.method, url, route.request.post_data))
+        headers = {'access-control-allow-origin': '*'}
+        if not self.online:
+            route.fulfill(status=403, headers=headers, body='')
+        elif 'api.github.com' in url:
+            route.fulfill(json={'tag_name': '1.2.3'}, headers=headers)
+        else:
+            sha1 = self.sha1 if 'Shipwright' in url else '0' * 40
+            route.fulfill(json=[{'name': 'Test ROM', 'sha1': sha1}], headers=headers)
+
+
+class App:
+    def __init__(self, page, url):
+        self.page = page
+        self.url = url
+        self.errors = []
+        page.on('pageerror', lambda e: self.errors.append(str(e)))
+        page.set_default_timeout(TIMEOUT)
+
+    def start(self):
+        self.page.goto(self.url)
+        self.page.wait_for_selector('html[data-ready]')
+
+    def open(self, path):
+        """Opens a file and waits for the result or an error message, which is returned."""
+        self.page.evaluate("document.querySelector('#status').textContent = ''; document.querySelector('#result').hidden = true")
+        self.page.set_input_files('#file', path)
+        self.page.wait_for_function(
+            "!document.querySelector('#result').hidden || document.querySelector('#status.error')?.textContent")
+        return self.page.text_content('#status')
+
+    def matches(self):
+        """What the check of every ROM says, as soon as all are done."""
+        self.page.wait_for_function("[...document.querySelectorAll('.match')].every(m => !m.textContent.startsWith('Checking'))")
+        return self.page.locator('.match').all_text_contents()
+
+    def tab(self):
+        return self.page.text_content('[role="tab"][aria-selected="true"]')
+
+    def path(self):
+        return ' / '.join(self.page.locator('#crumbs li').all_text_contents())
+
+    def names(self):
+        return self.page.locator('#list tr .text > :first-child').all_text_contents()
+
+    def click_folder(self, name):
+        self.page.locator('#list tr .text > button:first-child', has_text=name).click()
+
+    def save(self, button):
+        with self.page.expect_download() as download:
+            button.click()
+        return download.value.suggested_filename, pathlib.Path(download.value.path()).read_bytes()
+
+
+def test(browser, url, images, work):
+    image = (images / 'test.gcm').read_bytes()
+    # The ROM of Majora's Mask, directly on the disc (see mkimg.py: 4096 bytes, name at 0x20)
+    start = image.index(b"ZELDA MAJORA'S MASK") - 0x20
+    rom = image[start:start + 4096]
+
+    context = browser.new_context(viewport={'width': 1280, 'height': 900})
+    github = GitHub(context, hashlib.sha1(rom).hexdigest())
+    page = context.new_page()
+    app = App(page, url)
+    app.start()
+    check(not github.requests, 'Nothing is requested from GitHub when the page is opened')
+
+    # --- ROMs ---
+    error = app.open(images / 'test.gcm')
+    check(not error and page.text_content('#title') == 'T\u00c9ST DISC', 'Image opened, title with an accent', error)
+    check(app.tab() == 'ROMs (3)', 'Starts with the ROMs', app.tab())
+    matches = app.matches()
+    check(sum(m == 'Supported by SoH 1.2.3, Test ROM' for m in matches) == 1
+          and sum(m == 'Not in any list of supported ROMs' for m in matches) == 2, 'ROMs checked', matches)
+    check(len(github.requests) == 4, 'Lists downloaded once for all ROMs', github.requests)
+    check(all(method == 'GET' and not data for method, _, data in github.requests), 'Nothing is sent to GitHub')
+    name, data = app.save(page.locator('.rom', has_text='MAJORA').locator('button'))
+    check(name.endswith('.z64') and data == rom, 'ROM saved without changes', name)
+
+    # --- Explorer ---
+    page.click('#tab-explorer')
+    check(app.names() == ['tgc', '\u30d5\u30a1\u30a4\u30eb', 'opening.bnr', 'zelda2e.n64'],
+          'Explorer: content of the disc, folders first, Shift-JIS name', app.names())
+    app.click_folder('tgc')
+    check('Not readable as TGC' in page.text_content('#list tr:has-text("broken.tgc")'), 'Explorer: reason why a .tgc is not readable')
+    app.click_folder('Nested.TGC')
+    app.click_folder('deep.tgc')
+    check(app.path() == 'test.gcm / tgc / Nested.TGC / deep.tgc' and app.names() == ['urazlp_f.n64'], 'Explorer: nested TGC', app.path())
+    check(page.text_content('#tree [aria-selected="true"] > .node').strip() == 'deep.tgc', 'Explorer: folder selected in the tree')
+    page.go_back()
+    page.wait_for_function("document.querySelectorAll('#crumbs li').length === 3")
+    check(app.path() == 'test.gcm / tgc / Nested.TGC', 'Explorer: back button of the browser', app.path())
+    name, data = app.save(page.locator('#list tr', has_text='x.txt').locator('.small'))
+    check(name == 'x.txt' and data == b'hello', 'Explorer: file from a TGC saved', name)
+    page.fill('#search', '*.TXT')
+    check(app.names() == ['x.txt', '\u65e5\u672c\u8a9e.txt'], 'Explorer: search with a wildcard', app.names())
+    page.click('#list .path >> nth=0')
+    check(app.path() == 'test.gcm / tgc / Nested.TGC' and page.input_value('#search') == '', 'Explorer: from a result to its folder', app.path())
+    page.click('#crumbs button >> nth=0')
+    page.click('#sort-size')
+    check(app.names()[2:] == ['opening.bnr', 'zelda2e.n64'], 'Explorer: sorted by size', app.names())
+    name, data = app.save(page.locator('#list tr', has_text='zelda2e').locator('.small'))
+    check(name == 'zelda2e.z64' and data == rom, 'Explorer: ROM saved with the extension of its byte order', name)
+    page.focus('#tree li[tabindex="0"]')
+    for key in ('Home', 'ArrowDown', 'Enter'):
+        page.keyboard.press(key)
+    check(app.path() == 'test.gcm / tgc', 'Explorer: tree used with the keyboard', app.path())
+
+    # --- Other files ---
+    app.open(images / 'roms.gcm')
+    check(app.tab() == 'Explore image', 'Image without a supported ROM: starts with the explorer', app.tab())
+    app.open(images / 'standalone.tgc')
+    check(app.tab() == 'ROMs (1)', 'Standalone TGC', app.tab())
+    rom_file = work / 'rom.z64'
+    rom_file.write_bytes(rom)
+    app.open(rom_file)
+    check(app.matches() == ['Supported by SoH 1.2.3, Test ROM'] and not page.is_visible('#tabs'), 'Single ROM checked', app.matches())
+    swapped = work / 'swapped.v64'
+    swapped.write_bytes(b''.join(rom[i:i + 2][::-1] for i in range(0, len(rom), 2)))
+    app.open(swapped)
+    check('Convert this ROM first' in app.matches()[0], 'Byte-swapped ROM: hint to convert it', app.matches())
+    # Cut off in the middle of the last file, the ROM of Majora's Mask
+    truncated = work / 'truncated.gcm'
+    truncated.write_bytes(image[:start + 100])
+    app.open(truncated)
+    row = page.locator('.rom', has_text='TLoZ-MM')
+    check('missing from the image' in row.text_content() and row.locator('button').count() == 0, 'Truncated image: incomplete ROM can\'t be saved')
+    for file, data, expected in (
+            ('text.iso', b'no image' * 100, 'neither a GameCube image'),
+            ('empty.iso', b'', 'neither a GameCube image'),
+            ('image.rvz', b'RVZ\x01' + bytes(100), 'RVZ images are not supported'),
+            ('short.gcm', image[:500], 'The image may be truncated')):
+        (work / file).write_bytes(data)
+        error = app.open(work / file)
+        check(expected in error, f'Error message for {file}', error)
+
+    # --- Lists of supported ROMs ---
+    github.requests.clear()
+    app.start()
+    app.open(rom_file)
+    check(app.matches() == ['Supported by SoH 1.2.3, Test ROM'] and not github.requests, 'Lists kept for the next visit', github.requests)
+    page.evaluate("""() => {
+        const lists = JSON.parse(localStorage['gcie-hashes']);
+        lists.lastUpdate = new Date(Date.now() - 2 * 3600000).toISOString();
+        localStorage['gcie-hashes'] = JSON.stringify(lists);
+    }""")
+    github.online = False
+    app.start()
+    app.open(rom_file)
+    check(app.matches() == ['Supported by SoH 1.2.3, Test ROM'] and github.requests, 'Outdated lists used if GitHub can\'t be reached', app.matches())
+    page.evaluate('localStorage.clear()')
+    app.start()
+    app.open(rom_file)
+    check('Not checked' in app.matches()[0], 'No lists at all', app.matches())
+
+    # --- Narrow screen ---
+    page.set_viewport_size({'width': 380, 'height': 800})
+    app.open(images / 'test.gcm')
+    page.click('#tab-explorer')
+    check(not page.is_visible('#tree') and page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'Narrow screen: one column, nothing cut off')
+
+    check(not app.errors, 'No errors in the scripts of the page', app.errors)
+    context.close()
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    wwwroot = pathlib.Path(sys.argv[1]).resolve()
+    browsers = sys.argv[2:] or ['chromium', 'firefox']
+    # A free port, so the test can't use another server by mistake, which may serve an older build
+    with socket.socket() as s:
+        s.bind(('localhost', 0))
+        port = s.getsockname()[1]
+    url = f'http://localhost:{port}/'
+    # A session of its own: pwsh can be a wrapper that starts another process, and both have to be stopped at the end
+    server = subprocess.Popen(['pwsh', '-NoProfile', '-File', root / 'src/GCIE.Web/Start-WebApp.ps1',
+                               '-Path', wwwroot, '-Port', str(port), '-NoBrowser'], start_new_session=True)
+    try:
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(url, timeout=5).close()
+                break
+            except OSError:
+                if server.poll() is not None:
+                    sys.exit('The web server ended unexpectedly.')
+                time.sleep(0.5)
+        else:
+            sys.exit('The web server did not start.')
+        with tempfile.TemporaryDirectory() as temp, sync_playwright() as playwright:
+            images = pathlib.Path(temp, 'images')
+            subprocess.run([sys.executable, '-I', root / 'tests/mkimg.py', images], check=True, stdout=subprocess.DEVNULL)
+            for name in browsers:
+                browser = getattr(playwright, name).launch()
+                print(f'--- {name} {browser.version} ---', flush=True)
+                work = pathlib.Path(temp, name)
+                work.mkdir()
+                test(browser, url, images, work)
+                browser.close()
+    finally:
+        if os.name == 'nt':
+            server.terminate()
+        else:
+            os.killpg(server.pid, signal.SIGTERM)
+        server.wait()
+    if failed:
+        sys.exit(f'{failed} checks failed.')
+    print('All checks passed.')
+
+
+if __name__ == '__main__':
+    main()

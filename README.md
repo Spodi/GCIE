@@ -178,8 +178,12 @@ The version is taken from `src/Directory.Build.props` and can be overridden with
 dotnet publish src/GCIE.Web -c Release -o dist/web
 ./src/GCIE.Web/Start-WebApp.ps1
 ```
+`tests/test_webapp.py` tests the built web app in Chromium and Firefox (requires Python 3 and [Playwright](https://playwright.dev/python/)):
+```
+python3 tests/test_webapp.py dist/web/wwwroot
+```
 
-Every change is built by GitHub Actions, and the archives are tested on Windows, Linux and macOS. Releases are created by pushing a tag of the form `cs-YY.MM.DD`, or `cs-YY.MM.DD.N` for a further release on the same day. The workflow builds and tests all archives with this version and attaches them to a draft release, which is then published manually. Tags of the PowerShell version start with `ps-`.
+Every change is built by GitHub Actions, and the archives are tested on Windows, Linux and macOS. The web app is tested in Chromium and Firefox. Releases are created by pushing a tag of the form `cs-YY.MM.DD`, or `cs-YY.MM.DD.N` for a further release on the same day. The workflow builds and tests all archives with this version and attaches them to a draft release, which is then published manually. Tags of the PowerShell version start with `ps-`.
 
 ## PowerShell version
 GCIE was originally developed as a PowerShell script (GCIE-PS), which remains available in the following branches:
