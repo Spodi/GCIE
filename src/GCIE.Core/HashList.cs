@@ -7,7 +7,6 @@ using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace GCIE
@@ -135,17 +134,10 @@ namespace GCIE
         /// </summary>
         public static readonly TimeSpan WebTimeout = TimeSpan.FromSeconds(15);
 
-        private const string Owner = "HarbourMasters";
-        private const string RawFile = "/docs/supportedHashes.json";
-        private static readonly KeyValuePair<string, string>[] Ports =
-        {
-            new KeyValuePair<string, string>("Shipwright", "SoH"),
-            new KeyValuePair<string, string>("2ship2harkinian", "2S2H"),
-        };
-
         private readonly ILog log;
         private readonly string hashFile;
         private readonly string rateLimitFile;
+        private SupportedRoms lists = new SupportedRoms();
 
         /// <param name="cacheDirectory">Folder of Hashes.json and GitHub_RateLimits.json. It is created when something is written.</param>
         public HashList(string cacheDirectory, ILog log)
@@ -156,7 +148,7 @@ namespace GCIE
         }
 
         /// <summary>The loaded hashes (empty if there is no list at all).</summary>
-        public IReadOnlyList<SupportedHash> Hashes { get; private set; } = new SupportedHash[0];
+        public IReadOnlyList<SupportedHash> Hashes => lists.Hashes;
 
         /// <summary>At least one port could not be updated (its old list was used, if there was one).</summary>
         public bool UpdateFailed { get; private set; }
@@ -167,26 +159,22 @@ namespace GCIE
         /// </summary>
         public bool Load(bool noUpdate)
         {
-            List<SupportedHash> old = null;
-            DateTimeOffset? lastUpdate = null;
+            SupportedRoms old = null;
             TextFile.FinishInterruptedWrite(hashFile);
             if (File.Exists(hashFile))
             {
                 try
                 {
-                    JsonObject data = Json.Parse(File.ReadAllText(hashFile, Encoding.UTF8)) as JsonObject;
-                    old = ReadHashArray(data?["Hashes"], null, null);
-                    lastUpdate = ParseDate(data?["lastUpdate"]);
+                    old = SupportedRoms.Parse(File.ReadAllText(hashFile, Encoding.UTF8));
                 }
                 catch (Exception e)
                 {
                     log.Warning("Could not read \"" + hashFile + "\": " + Errors.GetInnerMessage(e));
                 }
             }
-            DateTimeOffset now = DateTimeOffset.Now;
-            if (old != null && old.Count > 0 && (noUpdate || (lastUpdate.HasValue && lastUpdate.Value.AddHours(1) > now)))
+            if (old != null && old.Hashes.Count > 0 && (noUpdate || !old.IsOutdated))
             {
-                Hashes = old;
+                lists = old;
                 return true;
             }
             if (noUpdate)
@@ -196,47 +184,21 @@ namespace GCIE
             }
 
             log.Info("Updating the lists of supported ROMs from GitHub.");
-            List<SupportedHash> hashes = new List<SupportedHash>();
+            SupportedRoms updated;
             using (HttpClient client = CreateClient())
             {
-                foreach (KeyValuePair<string, string> port in Ports)
-                {
-                    List<SupportedHash> fresh = GetHashes(client, port.Key, port.Value);
-                    if (fresh != null && fresh.Count > 0)
-                    {
-                        hashes.AddRange(fresh);
-                        continue;
-                    }
-                    // Fall back to the hashes of this port from the last successful update. Outdated hashes are better than none at all.
-                    UpdateFailed = true;
-                    List<SupportedHash> previous = old?.Where(h => h.Port == port.Value).ToList();
-                    if (previous != null && previous.Count > 0)
-                    {
-                        log.Warning("Could not update the list of supported ROMs of " + port.Value + " from GitHub. Using the list from the last successful update.");
-                        hashes.AddRange(previous);
-                    }
-                    else
-                    {
-                        log.Warning("Could not update the list of supported ROMs of " + port.Value + " from GitHub.");
-                    }
-                }
+                // Download waits for every answer itself, so the task is already completed here
+                updated = SupportedRoms.UpdateAsync(old, uri => Task.FromResult(Download(client, uri)), log).GetAwaiter().GetResult();
             }
-            if (hashes.Count == 0)
+            UpdateFailed = updated.UpdateFailed;
+            if (updated.Hashes.Count == 0)
             {
                 return false;
             }
-            Hashes = hashes;
-
-            // Not every port could be updated: the list is saved anyway (new hashes where the update worked, old ones where
-            // it failed), but marked as outdated, so the next run tries again instead of waiting an hour.
-            JsonObject save = new JsonObject
-            {
-                { "Hashes", hashes.Select(h => h.ToJson()).ToList() },
-                { "lastUpdate", UpdateFailed ? now.AddHours(-1) : now },
-            };
+            lists = updated;
             try
             {
-                TextFile.WriteAtomic(hashFile, Json.Serialize(save));
+                TextFile.WriteAtomic(hashFile, updated.Serialize());
             }
             catch (Exception e)
             {
@@ -312,16 +274,7 @@ namespace GCIE
             };
             if (sha1 != null)
             {
-                List<SupportedHash> compat = Hashes.Where(h => string.Equals(h.Sha1, sha1, StringComparison.OrdinalIgnoreCase)).ToList();
-                if (compat.Count > 0)
-                {
-                    // A hash can be in more than one list (e.g. of two ports): every list is a match of its own,
-                    // but exact duplicates (same port, version and name) are shown only once.
-                    result.Matches = compat
-                        .GroupBy(h => h.Port + "\n" + h.Version + "\n" + h.Name)
-                        .Select(g => new RomMatch { Port = g.First().Port, Version = g.First().Version, Name = g.First().Name })
-                        .ToArray();
-                }
+                result.Matches = lists.Find(sha1);
             }
             return result;
         }
@@ -342,41 +295,6 @@ namespace GCIE
             }
         }
 
-        private static List<SupportedHash> ReadHashArray(object value, string port, string version)
-        {
-            if (!(value is List<object> list))
-            {
-                return null;
-            }
-            return list.Select(v => SupportedHash.FromJson(v, port, version))
-                .Where(h => h != null && !string.IsNullOrEmpty(h.Sha1))
-                .ToList();
-        }
-
-        /// <summary>Accepts ISO 8601 and the "\/Date(ms)\/" form that Windows PowerShell 5.1 writes.</summary>
-        private static DateTimeOffset? ParseDate(object value)
-        {
-            if (value is JsonObject obj)
-            {
-                // Windows PowerShell 5.1 writes a DateTimeOffset as an object with all its properties
-                value = obj["UtcDateTime"] ?? obj["DateTime"];
-            }
-            if (!(value is string text))
-            {
-                return null;
-            }
-            Match m = Regex.Match(text, @"^/Date\((-?\d+)([+-]\d{4})?\)/$");
-            if (m.Success)
-            {
-                return DateTimeOffset.FromUnixTimeMilliseconds(long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
-            }
-            if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out DateTimeOffset result))
-            {
-                return result;
-            }
-            return null;
-        }
-
         private static HttpClient CreateClient()
         {
             HttpClient client = new HttpClient { Timeout = WebTimeout };
@@ -385,53 +303,10 @@ namespace GCIE
             return client;
         }
 
-        /// <summary>Downloads the list of supported ROMs of one port. Returns null if it fails (reported as warning, not as error).</summary>
-        private List<SupportedHash> GetHashes(HttpClient client, string repo, string port)
+        /// <summary>Requests to the API have to respect its rate limits, the files on raw.githubusercontent.com have none.</summary>
+        private string Download(HttpClient client, string uri)
         {
-            // The only API request: the tag of the latest release
-            string latestTag;
-            try
-            {
-                JsonObject release = InvokeGitHubRestRequest(client, "https://api.github.com/repos/" + Owner + "/" + repo + "/releases/latest") as JsonObject;
-                latestTag = release?.GetString("tag_name");
-                if (string.IsNullOrEmpty(latestTag))
-                {
-                    throw new InvalidDataException("The answer contains no tag name.");
-                }
-            }
-            catch (Exception e)
-            {
-                // A warning, not an error: a failed update is not an error of the check, the old list is used then.
-                log.Warning("Could not get the latest release of " + repo + " from GitHub: " + Errors.GetInnerMessage(e));
-                return null;
-            }
-
-            // raw.githubusercontent.com accepts tag names directly, so the commit of the tag doesn't have to be looked up.
-            // "refs/tags/" makes sure the tag is used, even if a branch has the same name.
-            List<SupportedHash> content = null;
-            try
-            {
-                content = ReadHashArray(Json.Parse(GetText(client, "https://raw.githubusercontent.com/" + Owner + "/" + repo + "/refs/tags/" + latestTag + RawFile)), port, latestTag);
-            }
-            catch (Exception e)
-            {
-                log.Verbose("Could not download the list of supported ROMs of release " + latestTag + " of " + repo + ": " + Errors.GetInnerMessage(e));
-            }
-
-            if (content == null || content.Count == 0)
-            {
-                log.Warning("Could not download the list of supported ROMs of the latest release of " + repo + ". Falling back to the default branch.");
-                // "HEAD" stands for the default branch of the repository, so its name doesn't have to be requested from the API.
-                try
-                {
-                    content = ReadHashArray(Json.Parse(GetText(client, "https://raw.githubusercontent.com/" + Owner + "/" + repo + "/HEAD" + RawFile)), port, "default branch");
-                }
-                catch (Exception e)
-                {
-                    log.Verbose("Could not download the list of supported ROMs of the default branch of " + repo + ": " + Errors.GetInnerMessage(e));
-                }
-            }
-            return content;
+            return uri.StartsWith("https://api.github.com/", StringComparison.Ordinal) ? InvokeGitHubRestRequest(client, uri) : GetText(client, uri);
         }
 
         private static string GetText(HttpClient client, string uri)
@@ -480,8 +355,8 @@ namespace GCIE
                 {
                     rates.Remaining = remaining;
                 }
-                rates.Reset = ParseDate(obj["reset"]) ?? default(DateTimeOffset);
-                rates.Retry = ParseDate(obj["retry"]) ?? default(DateTimeOffset);
+                rates.Reset = SupportedRoms.ParseDate(obj["reset"]) ?? default(DateTimeOffset);
+                rates.Retry = SupportedRoms.ParseDate(obj["retry"]) ?? default(DateTimeOffset);
                 return rates;
             }
         }
@@ -500,7 +375,7 @@ namespace GCIE
         /// A request to the GitHub API that respects its rate limits (stored in GitHub_RateLimits.json).
         /// Throws if the request is not allowed yet or fails.
         /// </summary>
-        private object InvokeGitHubRestRequest(HttpClient client, string uri)
+        private string InvokeGitHubRestRequest(HttpClient client, string uri)
         {
             RateLimits rates = new RateLimits();
             TextFile.FinishInterruptedWrite(rateLimitFile);
@@ -601,7 +476,7 @@ namespace GCIE
                     }
                     throw new HttpRequestException(requestError);
                 }
-                return Json.Parse(response.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+                return response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
             }
             finally
             {
