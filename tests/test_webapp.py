@@ -9,6 +9,7 @@ Requires PowerShell 7 (pwsh), which starts the page with src/GCIE.Web/Start-WebA
 GitHub is never asked: the lists of supported ROMs are answered by the test itself.
 """
 import hashlib
+import io
 import os
 import pathlib
 import signal
@@ -18,6 +19,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zipfile
 
 from playwright.sync_api import sync_playwright
 
@@ -98,6 +100,12 @@ class App:
             button.click()
         return download.value.suggested_filename, pathlib.Path(download.value.path()).read_bytes()
 
+    def save_zip(self, button):
+        """Returns the name of the ZIP and its content by path. Reading it checks the CRC-32 of every file, too."""
+        name, data = self.save(button)
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            return name, {path: archive.read(path) for path in archive.namelist()}
+
 
 def test(browser, url, images, work):
     image = (images / 'test.gcm').read_bytes()
@@ -153,6 +161,28 @@ def test(browser, url, images, work):
         page.keyboard.press(key)
     check(app.path() == 'test.gcm / tgc', 'Explorer: tree used with the keyboard', app.path())
 
+    # --- Folders as ZIP ---
+    page.click('#crumbs button >> nth=0')
+    name, files = app.save_zip(page.locator('#zip-folder'))
+    check(name == 'test.zip' and sorted(files) == ['opening.bnr', 'tgc/Nested.TGC', 'tgc/broken.tgc', 'tgc/zelda.tgc', 'zelda2e.z64',
+                                                   '\u30d5\u30a1\u30a4\u30eb/\u65e5\u672c\u8a9e.txt'], 'ZIP: whole image', (name, list(files)))
+    check(files.get('zelda2e.z64') == rom and all(data in image for data in files.values()), 'ZIP: files without changes')
+    check(files.get('tgc/zelda.tgc', b'')[:4] == b'\xae\x0f\x38\xa2' and page.is_visible('#zip-hint'), 'ZIP: TGC as a file, with a hint')
+    name, files = app.save_zip(page.locator('#list tr', has_text='\u30d5\u30a1\u30a4\u30eb').locator('.small'))
+    check(name == '\u30d5\u30a1\u30a4\u30eb.zip' and list(files) == ['\u65e5\u672c\u8a9e.txt'], 'ZIP: folder from the list', (name, list(files)))
+    app.click_folder('tgc')
+    app.click_folder('Nested.TGC')
+    name, files = app.save_zip(page.locator('#zip-folder'))
+    check(name == 'Nested.zip' and sorted(files) == ['deep.tgc', 'x.txt'] and files['x.txt'] == b'hello', 'ZIP: content of a TGC', (name, list(files)))
+    app.open(images / 'names.gcm')
+    check(not page.is_visible('#zip-hint'), 'ZIP: no hint without a TGC')
+    _, files = app.save_zip(page.locator('#zip-folder'))
+    check(files == {'empty/': b'', 'Same.bin': b'first', 'same (2).bin': b'second', 'what_.txt': b'question', 'nothing.bin': b''},
+          'ZIP: names that are not possible on Windows', files)
+    app.open(images / 'traversal.gcm')
+    _, files = app.save_zip(page.locator('#zip-folder'))
+    check(sorted(files) == ['_/TRAVOUT/x.bin', '_/escape.bin', 'ok.bin'], 'ZIP: names can\'t lead out of the folder', list(files))
+
     # --- Other files ---
     app.open(images / 'roms.gcm')
     check(app.tab() == 'Explore image', 'Image without a supported ROM: starts with the explorer', app.tab())
@@ -172,6 +202,10 @@ def test(browser, url, images, work):
     app.open(truncated)
     row = page.locator('.rom', has_text='TLoZ-MM')
     check('missing from the image' in row.text_content() and row.locator('button').count() == 0, 'Truncated image: incomplete ROM can\'t be saved')
+    page.click('#tab-explorer')
+    _, files = app.save_zip(page.locator('#zip-folder'))
+    check('zelda2e.z64' not in files and 'opening.bnr' in files and '1 incomplete file left out' in page.text_content('#zip-text'),
+          'Truncated image: ZIP without the incomplete file, with a message', page.text_content('#zip-text'))
     for file, data, expected in (
             ('text.iso', b'no image' * 100, 'neither a GameCube image'),
             ('empty.iso', b'', 'neither a GameCube image'),

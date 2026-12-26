@@ -86,6 +86,12 @@ tbody tr:hover { background: var(--hover); }
 .note.bad { color: var(--bad); }
 .size { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .action { width: 1%; padding-left: 0; }
+.action button { width: 100%; }
+button:disabled { opacity: .5; cursor: default; }
+#zip-folder { min-height: 44px; }
+#zip-hint { font-size: .875rem; }
+#zip { font-size: .875rem; min-height: 1.3rem; font-variant-numeric: tabular-nums; }
+#zip-cancel { color: var(--accent); margin-left: .5rem; }
 #more { margin: .75rem 1rem 1rem; }
 #count { margin-top: .5rem; font-size: .875rem; min-height: 1.3rem; }
 button:focus-visible, #drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -130,6 +136,7 @@ a { color: var(--accent); }
     <div id="explorer" role="tabpanel" aria-labelledby="tab-explorer" hidden>
       <div class="bar">
         <nav aria-label="Path"><ol id="crumbs"></ol></nav>
+        <button id="zip-folder" class="small zip">Save folder as ZIP</button>
         <input id="search" type="search" placeholder="Search the image, e.g. *.thp" aria-label="Search the image" autocomplete="off" spellcheck="false">
       </div>
       <div class="panes">
@@ -147,6 +154,8 @@ a { color: var(--accent); }
         </div>
       </div>
       <p id="count" class="dim" role="status"></p>
+      <p id="zip-hint" class="dim" hidden>A ZIP contains TGC images as files. To save the content of one, open it first.</p>
+      <p id="zip"><span id="zip-text" role="status"></span> <button id="zip-cancel" class="link" hidden>Cancel</button></p>
     </div>
   </section>
   <footer class="dim">The lists of supported ROMs are downloaded from the Harbour Masters repositories on GitHub. <a href="https://github.com/Spodi/GCIE">GCIE on GitHub</a></footer>

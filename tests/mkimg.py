@@ -1,5 +1,5 @@
 """Builds small synthetic GameCube test images (GCM with embedded TGCs, a GCM with ROMs in every byte order, a GCM with
-names that point outside of the output folder, and a standalone TGC).
+names that point outside of the output folder, a GCM with names that are not possible on Windows, and a standalone TGC).
 
 Usage: python3 -I mkimg.py <outdir>
 
@@ -154,6 +154,16 @@ traversal_tree = [
 ]
 with open(os.path.join(out, 'traversal.gcm'), 'wb') as f:
     f.write(gcm(traversal_tree, name='TRAVERSAL TEST'))
+# Only used by test_webapp.py: names that differ only in case or are not allowed on Windows, an empty folder
+names_tree = [
+    ('empty', []),
+    ('Same.bin', b'first'),
+    ('same.bin', b'second'),
+    ('what?.txt', b'question'),
+    ('nothing.bin', b''),
+]
+with open(os.path.join(out, 'names.gcm'), 'wb') as f:
+    f.write(gcm(names_tree, name='NAMES TEST'))
 with open(os.path.join(out, 'standalone.tgc'), 'wb') as f:
     f.write(tgc(inner))
 print('ok')
