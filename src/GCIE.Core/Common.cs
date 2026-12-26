@@ -117,29 +117,14 @@ namespace GCIE
         }
     }
 
-    /// <summary>Shift-JIS (code page 932), the text encoding of GameCube and N64 headers and file names.</summary>
-    public static class ShiftJis
+    /// <summary>Encodings that .NET Framework always has, but .NET (Core) only after registering them.</summary>
+    internal static class CodePages
     {
-        private static Encoding encoding;
-
-        public static Encoding Encoding
-        {
-            get
-            {
-                if (encoding == null)
-                {
-                    encoding = Load();
-                }
-                return encoding;
-            }
-        }
-
-        private static Encoding Load()
+        public static Encoding Get(int codePage)
         {
             try
             {
-                // .NET Framework always has it
-                return Encoding.GetEncoding(932);
+                return Encoding.GetEncoding(codePage);
             }
             catch (Exception e) when (e is ArgumentException || e is NotSupportedException)
             {
@@ -151,11 +136,26 @@ namespace GCIE
                 if (instance?.GetValue(null) is EncodingProvider p)
                 {
                     Encoding.RegisterProvider(p);
-                    return Encoding.GetEncoding(932);
+                    return Encoding.GetEncoding(codePage);
                 }
-                throw new NotSupportedException("The Shift-JIS encoding (code page 932) is not available.", e);
+                throw new NotSupportedException("The encoding with code page " + codePage + " is not available.", e);
             }
         }
+
+        /// <summary>Decodes a fixed-size text field: NUL padding and surrounding white space are trimmed.</summary>
+        public static string GetFieldString(Encoding encoding, byte[] bytes, int index, int count)
+        {
+            return encoding.GetString(bytes, index, count).Trim('\0').Trim();
+        }
+    }
+
+    /// <summary>
+    /// Shift-JIS (code page 932), the text encoding of GameCube and N64 headers and file names. The game name of a
+    /// GameCube disc is an exception, see DiscHeader.GameName.
+    /// </summary>
+    public static class ShiftJis
+    {
+        public static Encoding Encoding => CodePages.Get(932);
 
         public static string GetString(byte[] bytes, int index, int count)
         {
@@ -165,7 +165,7 @@ namespace GCIE
         /// <summary>Decodes a fixed-size text field: NUL padding and surrounding white space are trimmed.</summary>
         public static string GetFieldString(byte[] bytes, int index, int count)
         {
-            return GetString(bytes, index, count).Trim('\0').Trim();
+            return CodePages.GetFieldString(Encoding, bytes, index, count);
         }
     }
 

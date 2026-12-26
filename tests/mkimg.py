@@ -109,7 +109,7 @@ def gcm(tree, code=b'GZLP', name='TEST DISC'):
     img[0:4] = code
     img[4:6] = b'01'
     img[0x1C:0x20] = bytes([0xC2, 0x33, 0x9F, 0x3D])
-    nm = name.encode('shift_jis')
+    nm = name.encode('shift_jis' if code[3:4] == b'J' else 'cp1252')
     img[0x20:0x20 + len(nm)] = nm
     struct.pack_into('>III', img, 0x424, fst_off, len(fst), len(fst))
     img[fst_off:fst_off + len(fst)] = fst
@@ -133,7 +133,7 @@ tree = [
     ('zelda2e.n64', rom('ZELDA MAJORA\'S MASK', 'NZSE')),
 ]
 with open(os.path.join(out, 'test.gcm'), 'wb') as f:
-    f.write(gcm(tree, name='ゼルダ テスト'))
+    f.write(gcm(tree, name='TÉST DISC'))
 # ROMs in every byte order, named with the wrong extension, to test the extension by content
 big = rom('ZELDA BYTE ORDER', 'NZLE')
 swapped = b''.join(big[i + 1:i + 2] + big[i:i + 1] for i in range(0, len(big), 2))

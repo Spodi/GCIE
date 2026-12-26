@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using GCIE;
 
 namespace GC
@@ -17,6 +18,7 @@ namespace GC
         public byte StreamBufferSize { get; set; }
         public byte[] Unknown1 { get; set; } = new byte[0x12]; // should be all 0
         public byte[] DVDMagic { get; set; } = new byte[0x4];  // 0xc2339f3d
+        /// <summary>Shift-JIS on Japanese discs, otherwise Windows-1252 (Western European), like in Dolphin.</summary>
         public string GameName { get; set; }
         public uint DebugMonitorOffset { get; set; }
         public uint DebugMonitorAddress { get; set; }
@@ -46,7 +48,8 @@ namespace GC
             StreamBufferSize = value[0x0009];
             Unknown1 = ByteArrays.Slice(value, 0x000a, 0x12);
             DVDMagic = ByteArrays.Slice(value, 0x001c, 4);
-            GameName = ShiftJis.GetFieldString(value, 0x0020, 0x3e0);
+            Encoding nameEncoding = GameCode.RegionCode == "J" ? ShiftJis.Encoding : CodePages.Get(1252);
+            GameName = CodePages.GetFieldString(nameEncoding, value, 0x0020, 0x3e0);
             DebugMonitorOffset = BigEndian.ReadUInt32(value, 0x0400);
             DebugMonitorAddress = BigEndian.ReadUInt32(value, 0x0404);
             Unknown2 = ByteArrays.Slice(value, 0x0408, 0x18);

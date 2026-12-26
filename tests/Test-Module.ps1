@@ -50,6 +50,16 @@ try {
     }
     Assert ($disc -is [GC.Disc] -and $disc.Header.GameCode.Region -eq 'Europe') 'Get-GCImage with a relative path'
 
+    # The same bytes in the game name: Shift-JIS on Japanese discs, Windows-1252 on all others
+    $names = foreach ($code in 'GTSJ', 'GTSE', 'GTSP') {
+        $bytes = [byte[]]::new([GC.DiscHeader]::Length)
+        [System.Text.Encoding]::ASCII.GetBytes($code).CopyTo($bytes, 0)
+        ([byte[]](0x41, 0x20, 0x93, 0xFA, 0xE9)).CopyTo($bytes, 0x20)
+        [GC.DiscHeader]::new($bytes).GameName
+    }
+    Assert ($names[0] -match '^A \u65E5' -and $names[1] -ceq "A $([char]0x201C)$([char]0xFA)$([char]0xE9)" -and $names[2] -ceq $names[1]) 'Game name: encoding by region'
+    Assert ($disc.Header.GameName -ceq "T$([char]0xC9)ST DISC") 'Game name with an accent'
+
     $files = @(Get-GCFile $image -WarningAction SilentlyContinue)
     Assert ($files.Count -eq 11) "Get-GCFile: 11 files ($($files.Count))"
     # Japanese name, written with \u escapes to keep this file ASCII
