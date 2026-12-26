@@ -27,7 +27,10 @@ namespace GCIE.Web
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         }
 
-        /// <summary>Reads an image (GCM/ISO, TGC) or a ROM and lists the ROMs with their position in the file.</summary>
+        /// <summary>
+        /// Reads an image (GCM/ISO, TGC) or a ROM. Returns the ROMs with their position in the file and, for an image, all
+        /// entries of its file system (see AddEntries).
+        /// </summary>
         [JSExport]
         internal static string Open(string name, [JSMarshalAs<JSType.Number>] long size)
         {
@@ -42,29 +45,29 @@ namespace GCIE.Web
                 return Json.Serialize(result, false);
             }
 
-            FSEntry[] entries;
+            FSEntry[] tree;
             ImageFormat format = ImageFile.GetFormat(stream);
             switch (format)
             {
                 case ImageFormat.GCM:
                     Disc disc = new Disc(stream);
-                    entries = disc.GetAllEntries();
+                    tree = disc.Entries;
                     result["Kind"] = "GameCube disc image";
                     result["GameName"] = disc.Header.GameName;
                     result["GameCode"] = disc.Header.GameCode.ToString();
                     result["Region"] = disc.Header.GameCode.Region;
                     break;
                 case ImageFormat.TGC:
-                    entries = new TGC(stream).GetAllEntries();
+                    tree = new TGC(stream).Entries;
                     result["Kind"] = "TGC image";
                     break;
                 case ImageFormat.Unknown:
                     throw new InvalidDataException("This is neither a GameCube image (ISO, GCM, TGC) nor an N64 ROM.");
                 default:
-                    throw new InvalidDataException("This is a compressed image (" + format + "). Convert it to ISO first, for example with Dolphin.");
+                    throw new InvalidDataException(ImageFile.GetNotSupportedMessage(format));
             }
 
-            FileEntry[] files = entries.OfType<FileEntry>().ToArray();
+            FileEntry[] files = FSEntry.Flatten(tree).OfType<FileEntry>().ToArray();
             result["Files"] = files.Length;
             List<object> roms = new List<object>();
             foreach (FileEntry file in files)
@@ -77,7 +80,45 @@ namespace GCIE.Web
                 }
             }
             result["Roms"] = roms;
+            List<object> entries = new List<object>();
+            AddEntries(entries, tree, -1, stream);
+            result["Entries"] = entries;
             return Json.Serialize(result, false);
+        }
+
+        /// <summary>
+        /// Adds the entries and those of every TGC below it. Every entry is an array to keep the text short, there can be
+        /// thousands: position of the parent in the list (-1 = top level), kind ("D" folder, "T" readable TGC, "F" file), name,
+        /// and for files size, offset, name to save it as (or null, see FileExporter.GetTargetPath) and why a .tgc is not
+        /// readable (or null).
+        /// </summary>
+        private static void AddEntries(List<object> list, FSEntry[] entries, int parent, Stream stream)
+        {
+            // Position in the list by the index in this file system. A folder always comes before its content.
+            Dictionary<uint, int> positions = new Dictionary<uint, int> { { 0, parent } };
+            foreach (FSEntry entry in entries)
+            {
+                int position = list.Count;
+                int entryParent = positions[entry.ParentDirIndex];
+                if (entry is FileEntry file)
+                {
+                    string target = FileExporter.GetTargetPath(file, stream, file.Name);
+                    list.Add(new List<object>
+                    {
+                        entryParent, entry is TGC ? "T" : "F", entry.Name, (long)file.Size, (long)file.FileOffset,
+                        target != file.Name ? target : null, file.LoadError,
+                    });
+                    if (entry is TGC tgc)
+                    {
+                        AddEntries(list, tgc.Entries, position, stream);
+                    }
+                }
+                else
+                {
+                    positions[entry.Index] = position;
+                    list.Add(new List<object> { entryParent, "D", entry.Name });
+                }
+            }
         }
 
         /// <summary>

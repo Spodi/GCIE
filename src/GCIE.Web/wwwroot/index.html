@@ -8,10 +8,11 @@
 <style>
 :root { color-scheme: light dark; --bg: light-dark(#f4f4f8, #15151c); --card: light-dark(#fff, #20202b); --text: light-dark(#1d1c28, #ececf4);
   --dim: light-dark(#62607a, #a3a1ba); --line: light-dark(#d9d8e4, #373648); --accent: light-dark(#5a4bb5, #a99cf5); --on-accent: light-dark(#fff, #17151f);
-  --good: light-dark(#1b7045, #6fd3a0); --bad: light-dark(#b3261e, #ff9a92); }
+  --good: light-dark(#1b7045, #6fd3a0); --bad: light-dark(#b3261e, #ff9a92);
+  --hover: light-dark(#f1f0f8, #292936); --selected: light-dark(#e4e0f7, #38344f); }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, "Segoe UI", sans-serif; }
-main { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1rem 3rem; }
+main { max-width: 46rem; transition: max-width .2s; margin: 0 auto; padding: 2.5rem 1rem 3rem; }
 h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 .4rem; }
 h2 { font-size: 1.25rem; margin: 0; overflow-wrap: anywhere; }
 h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
@@ -22,7 +23,6 @@ p { margin: 0; }
 #drop:hover, #drop.over, #drop:focus-within { border-color: var(--accent); }
 #drop strong { color: var(--accent); }
 #file { position: absolute; width: 1px; height: 1px; opacity: 0; }
-#status { min-height: 1.5rem; }
 #status.error { color: var(--bad); }
 #result { margin-top: 1rem; }
 #kind, .meta, #details { font-size: .875rem; }
@@ -34,17 +34,84 @@ p { margin: 0; }
 .match { margin: .3rem 0; }
 .good { color: var(--good); font-weight: 600; }
 .bad { color: var(--bad); }
-button { font: inherit; font-weight: 600; padding: .6rem 1.2rem; min-height: 44px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.rom button, .small { font-weight: 600; border-radius: 8px; background: var(--accent); color: var(--on-accent); }
+.rom button { padding: .6rem 1.2rem; min-height: 44px; }
+.small { padding: .2rem .8rem; font-size: .875rem; }
+.link { text-align: left; }
+.link:hover { text-decoration: underline; }
+[hidden] { display: none !important; }
+.hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.wide main { max-width: 80rem; }
+.opened #drop { padding: 1rem; margin-top: 1.25rem; }
+#tabs { display: flex; gap: 1.5rem; margin-top: 1.25rem; border-bottom: 1px solid var(--line); }
+#tabs button { padding: .6rem 0; min-height: 44px; color: var(--dim); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+#tabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); }
+
+.bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: 1rem 0 .75rem; }
+.bar nav { flex: 1 1 20rem; min-width: 0; }
+#crumbs { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+#crumbs li + li::before { content: "/"; margin: 0 .5rem; color: var(--dim); }
+#crumbs .link { color: var(--accent); overflow-wrap: anywhere; }
+#search { flex: 0 1 18rem; min-width: 0; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .45rem .75rem; min-height: 44px; }
+.panes { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); height: clamp(20rem, 65vh, 50rem); background: var(--card);
+  border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+#tree, #tree ul { list-style: none; margin: 0; padding: 0; }
+#tree { overflow: auto; padding: .5rem; border-right: 1px solid var(--line); }
+#tree li { outline: none; }
+.node { display: flex; align-items: center; gap: .4rem; padding: .2rem .5rem .2rem calc(var(--level) * 1rem); border-radius: 6px; cursor: pointer; white-space: nowrap; width: max-content; min-width: 100%; }
+.node:hover { background: var(--hover); }
+li[aria-selected="true"] > .node { background: var(--selected); font-weight: 600; }
+li:focus-visible > .node { outline: 2px solid var(--accent); outline-offset: -2px; }
+.arrow { flex: none; width: 1.25rem; height: 1.25rem; display: grid; place-items: center; color: var(--dim); }
+li[aria-expanded] > .node > .arrow::before { content: ""; width: .4rem; height: .6rem; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+li[aria-expanded="true"] > .node > .arrow::before { transform: rotate(90deg); }
+.icon { flex: none; width: 1.25rem; height: 1.25rem; fill: var(--dim); }
+.icon.D, .icon.T { fill: var(--accent); }
+
+#list-box { overflow: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { position: sticky; top: 0; z-index: 1; background: var(--card); box-shadow: inset 0 -1px var(--line); text-align: left; font-size: .875rem; }
+th button { padding: .6rem 1rem; font-weight: 600; color: var(--dim); }
+th[aria-sort="ascending"] button::after { content: " ▲"; font-size: .7em; }
+th[aria-sort="descending"] button::after { content: " ▼"; font-size: .7em; }
+td { padding: .3rem 1rem; }
+tbody tr:hover { background: var(--hover); }
+.name-cell { overflow-wrap: anywhere; }
+.entry { display: flex; gap: .6rem; align-items: flex-start; min-height: 1.9rem; }
+.entry .icon { margin-top: .35rem; }
+.entry .text { padding-top: .2rem; }
+.entry .path, .note { display: block; font-size: .8rem; color: var(--dim); }
+.note.bad { color: var(--bad); }
+.size { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.action { width: 1%; padding-left: 0; }
+#more { margin: .75rem 1rem 1rem; }
+#count { margin-top: .5rem; font-size: .875rem; min-height: 1.3rem; }
 button:focus-visible, #drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
 footer { margin-top: 2.5rem; font-size: .875rem; }
 a { color: var(--accent); }
 @media (max-width: 30rem) { .rom { flex-direction: column; align-items: stretch; } }
+/* No room for two columns: the folders are also in the list, and the path leads back */
+@media (max-width: 45rem) { .panes { grid-template-columns: minmax(0, 1fr); } #tree { display: none; } td { padding: .4rem .75rem; } .small { min-height: 40px; }
+  .action { padding-left: 0; } #search { flex: 1 1 100%; } }
+@media (prefers-reduced-motion: reduce) { main { transition: none; } }
 </style>
 </head>
 <body>
+<!-- Icons of the explorer by kind: folder, TGC (a folder with a disc in front of it), file. Drawn in the text color of their CSS. -->
+<svg class="hidden-text" aria-hidden="true">
+  <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><path fill="#fff" d="M0 0h16v16H0z"/><circle cx="10.6" cy="10.4" r="5.4"/></mask>
+  <mask id="disc" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><circle cx="10.6" cy="10.4" r="4.6" fill="#fff"/>
+    <path opacity=".62" d="M14.77 8.46A4.6 4.6 0 0 0 12.54 6.23L11.06 9.40A1.1 1.1 0 0 1 11.60 9.94zM6.43 12.34A4.6 4.6 0 0 0 8.66 14.57L10.14 11.40A1.1 1.1 0 0 1 9.60 10.86z"/><circle cx="10.6" cy="10.4" r="1.1"/></mask>
+  <symbol id="icon-D" viewBox="0 0 16 16"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 2h4.5A1.5 1.5 0 0 1 14 6.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z"/></symbol>
+  <symbol id="icon-T" viewBox="0 0 16 16"><circle cx="10.6" cy="10.4" r="4.6" mask="url(#disc)"/>
+    <path mask="url(#gap)" d="M1 3.3A1.3 1.3 0 0 1 2.3 2h3l1.5 1.8h5.4A1.3 1.3 0 0 1 13.5 5.1v5.6a1.3 1.3 0 0 1-1.3 1.3H2.3A1.3 1.3 0 0 1 1 10.7z"/></symbol>
+  <symbol id="icon-F" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4.5 1.5A1.5 1.5 0 0 0 3 3v10a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 13 13V5.5l-4-4zM8.5 3l3 3h-3z"/></symbol>
+</svg>
 <main>
   <h1>GameCube Image Extractor</h1>
-  <p class="dim">Finds the Ocarina of Time, Master Quest and Majora’s Mask ROMs in a GameCube image. Your file stays on your computer.</p>
+  <p class="dim">Finds the Ocarina of Time, Master Quest and Majora’s Mask ROMs in a GameCube image and shows all its files. Your file stays on your computer.</p>
   <label id="drop">
     <input id="file" type="file" aria-describedby="hint">
     <span><strong>Choose a file</strong> or drop it here</span><br>
@@ -55,7 +122,32 @@ a { color: var(--accent); }
     <p id="kind"></p>
     <h2 id="title"></h2>
     <p id="details"></p>
-    <div id="roms"></div>
+    <div id="tabs" role="tablist" aria-label="Views of the image">
+      <button id="tab-roms" role="tab" aria-controls="roms"></button>
+      <button id="tab-explorer" role="tab" aria-controls="explorer">Explore image</button>
+    </div>
+    <div id="roms" role="tabpanel" aria-labelledby="tab-roms"></div>
+    <div id="explorer" role="tabpanel" aria-labelledby="tab-explorer" hidden>
+      <div class="bar">
+        <nav aria-label="Path"><ol id="crumbs"></ol></nav>
+        <input id="search" type="search" placeholder="Search the image, e.g. *.thp" aria-label="Search the image" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="panes">
+        <ul id="tree" role="tree" aria-label="Folders"></ul>
+        <div id="list-box">
+          <table>
+            <thead><tr>
+              <th scope="col"><button id="sort-name">Name</button></th>
+              <th scope="col" class="size"><button id="sort-size">Size</button></th>
+              <th scope="col" class="action"><span class="hidden-text">Save</span></th>
+            </tr></thead>
+            <tbody id="list"></tbody>
+          </table>
+          <button id="more" class="small" hidden></button>
+        </div>
+      </div>
+      <p id="count" class="dim" role="status"></p>
+    </div>
   </section>
   <footer class="dim">The lists of supported ROMs are downloaded from the Harbour Masters repositories on GitHub. <a href="https://github.com/Spodi/GCIE">GCIE on GitHub</a></footer>
 </main>

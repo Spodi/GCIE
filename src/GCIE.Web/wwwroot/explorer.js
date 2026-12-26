@@ -1,0 +1,262 @@
+// The tab "Explore image": folders on the left, the content of the selected one on the right.
+import { $, element, formatSize, incomplete, save } from './page.js';
+
+const maxRows = 500;
+const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+const kinds = { D: 'Folder', T: 'TGC image', F: 'File' };
+
+let image = null;   // the file the user picked
+let root = null;
+let all = [];
+let selected = null;
+let sort = { key: 'name', down: false };
+let onNavigate = () => {};
+
+/** Shows the entries of an image. navigate is called when the user opens a folder. */
+export function open(file, name, entries, navigate) {
+    image = file;
+    onNavigate = navigate;
+    root = { id: -1, kind: 'D', name, parent: null, children: [], open: true };
+    all = [];
+    for (const [parent, kind, entryName, size, offset, target, error] of entries) {
+        const node = {
+            id: all.length, kind, name: entryName, size, offset, target, error,
+            parent: parent < 0 ? root : all[parent], children: kind === 'F' ? null : []
+        };
+        // Offset and size come from the image. An empty file has no data, so its offset doesn't matter.
+        node.broken = kind !== 'D' && size > 0 && offset + size > file.size;
+        node.parent.children.push(node);
+        all.push(node);
+    }
+    sort = { key: 'name', down: false };
+    $('search').value = '';
+    $('tree').replaceChildren(treeItem(root, 1));
+    show(root);
+}
+
+/** Opens a folder by its id, without calling navigate. */
+export function goTo(id) {
+    $('search').value = '';
+    show(all[id] ?? root);
+}
+
+export const currentId = () => selected?.id ?? -1;
+
+function select(node) {
+    $('search').value = '';
+    if (node !== selected) {
+        show(node);
+        onNavigate(node.id);
+    } else {
+        show(node);
+    }
+}
+
+const pathOf = node => {
+    const path = [];
+    for (let n = node; n; n = n.parent) path.unshift(n);
+    return path;
+};
+
+function icon(kind) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', `icon ${kind}`);
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', `#icon-${kind}`); // see index.html
+    svg.append(use);
+    return svg;
+}
+
+// --- Tree (folders and TGCs only). The items of a folder are created when it is expanded for the first time. ---
+const foldersOf = node => (node.folders ??= node.children.filter(n => n.children).sort((a, b) => collator.compare(a.name, b.name)));
+
+function treeItem(node, level) {
+    const item = element('li');
+    item.setAttribute('role', 'treeitem');
+    item.setAttribute('aria-level', level);
+    item.tabIndex = -1;
+    item.node = node;
+    node.item = item;
+    const row = element('div', 'node');
+    row.style.setProperty('--level', level - 1);
+    const arrow = element('span', 'arrow');
+    row.append(arrow, icon(node.kind), element('span', 'name', node.name));
+    item.append(row);
+    item.setAttribute('aria-label', node.name);
+    if (foldersOf(node).length > 0) {
+        item.setAttribute('aria-expanded', 'false');
+        if (node.open) expand(node, true);
+    }
+    return item;
+}
+
+function expand(node, open) {
+    node.open = open;
+    if (!node.item || foldersOf(node).length === 0) return;
+    node.item.setAttribute('aria-expanded', open);
+    if (open && !node.group) {
+        node.group = element('ul');
+        node.group.setAttribute('role', 'group');
+        const level = Number(node.item.getAttribute('aria-level')) + 1;
+        node.group.append(...foldersOf(node).map(n => treeItem(n, level)));
+        node.item.append(node.group);
+    }
+    if (node.group) node.group.hidden = !open;
+}
+
+function focusItem(node) {
+    for (const item of $('tree').querySelectorAll('[tabindex="0"]')) item.tabIndex = -1;
+    node.item.tabIndex = 0;
+    node.item.focus();
+}
+
+$('tree').addEventListener('click', e => {
+    const node = e.target.closest('li')?.node;
+    if (!node) return;
+    if (e.target.closest('.arrow') && foldersOf(node).length > 0) {
+        expand(node, !node.open);
+    } else {
+        expand(node, true);
+        select(node);
+    }
+});
+$('tree').addEventListener('keydown', e => {
+    const node = document.activeElement.node;
+    if (!node || e.ctrlKey || e.altKey || e.metaKey) return;
+    const visible = [...$('tree').querySelectorAll('li')].filter(i => !i.closest('ul[hidden]'));
+    const index = visible.indexOf(node.item);
+    const move = item => { if (item) focusItem(item.node); };
+    switch (e.key) {
+        case 'ArrowDown': move(visible[index + 1]); break;
+        case 'ArrowUp': move(visible[index - 1]); break;
+        case 'Home': move(visible[0]); break;
+        case 'End': move(visible.at(-1)); break;
+        case 'ArrowRight':
+            if (foldersOf(node).length > 0) { if (node.open) move(foldersOf(node)[0].item); else expand(node, true); }
+            break;
+        case 'ArrowLeft':
+            if (node.open && foldersOf(node).length > 0) expand(node, false); else if (node.parent) focusItem(node.parent);
+            break;
+        case 'Enter': case ' ': select(node); break;
+        default: return;
+    }
+    e.preventDefault();
+});
+
+// --- List ---
+function show(node) {
+    selected = node;
+    for (const n of pathOf(node).slice(0, -1)) expand(n, true);
+    for (const item of $('tree').querySelectorAll('[aria-selected="true"]')) item.removeAttribute('aria-selected');
+    for (const item of $('tree').querySelectorAll('[tabindex="0"]')) item.tabIndex = -1;
+    node.item.setAttribute('aria-selected', 'true');
+    node.item.tabIndex = 0;
+    // Only scroll the tree, not the page
+    const row = node.item.firstChild.getBoundingClientRect();
+    const box = $('tree').getBoundingClientRect();
+    if (row.top < box.top || row.bottom > box.bottom) $('tree').scrollTop += row.top - box.top - box.height / 3;
+    $('list-box').scrollTop = 0;
+    render();
+}
+
+function matcher(text) {
+    text = text.trim();
+    if (!text) return null;
+    if (/[*?]/.test(text)) {
+        // Wildcards: the whole name has to match, like *.thp
+        const pattern = text.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*+/g, '.*').replace(/\?/g, '.');
+        const regex = new RegExp(`^${pattern}$`, 'is');
+        return n => regex.test(n.name);
+    }
+    text = text.toLowerCase();
+    return n => n.name.toLowerCase().includes(text);
+}
+
+const order = { D: 0, T: 1, F: 2 };
+function sorted(nodes) {
+    const direction = sort.down ? -1 : 1;
+    return [...nodes].sort((a, b) => {
+        if ((a.kind === 'D') !== (b.kind === 'D')) return order[a.kind] - order[b.kind]; // folders always first
+        const difference = sort.key === 'size' ? (a.size ?? 0) - (b.size ?? 0) : 0;
+        return (difference || collator.compare(a.name, b.name)) * direction;
+    });
+}
+
+function render(limit = maxRows) {
+    const matches = matcher($('search').value);
+    const nodes = sorted(matches ? all.filter(matches) : selected.children);
+
+    const crumbs = matches ? [element('span', '', `Search results in ${root.name}`)] : pathOf(selected).map(n => {
+        const last = n === selected;
+        const crumb = element(last ? 'span' : 'button', last ? '' : 'link', n.name);
+        if (last) crumb.setAttribute('aria-current', 'location'); else crumb.onclick = () => select(n);
+        return crumb;
+    });
+    $('crumbs').replaceChildren(...crumbs.map(c => { const item = element('li'); item.append(c); return item; }));
+
+    for (const key of ['name', 'size']) {
+        $(`sort-${key}`).closest('th').setAttribute('aria-sort', sort.key !== key ? 'none' : sort.down ? 'descending' : 'ascending');
+    }
+
+    $('list').replaceChildren(...nodes.slice(0, limit).map(n => listRow(n, !!matches)));
+    $('more').hidden = nodes.length <= limit;
+    $('more').textContent = `Show all ${nodes.length} entries`;
+
+    const files = nodes.filter(n => n.kind !== 'D');
+    const folders = nodes.length - files.length;
+    $('count').textContent = nodes.length === 0 ? (matches ? 'Nothing found.' : 'This folder is empty.') : [
+        folders > 0 && `${folders} ${folders === 1 ? 'folder' : 'folders'}`,
+        files.length > 0 && `${files.length} ${files.length === 1 ? 'file' : 'files'}, ${formatSize(files.reduce((sum, n) => sum + n.size, 0))}`
+    ].filter(Boolean).join(', ');
+}
+
+function listRow(node, withPath) {
+    const row = element('tr');
+    const name = element('td', 'name-cell');
+    const box = element('div', 'entry');
+    const text = element('div', 'text');
+    const label = node.children ? element('button', 'link', node.name) : element('span', '', node.name);
+    if (node.children) label.onclick = () => { expand(node, true); select(node); };
+    text.append(label);
+    if (withPath) {
+        const path = element('button', 'link path', pathOf(node.parent).slice(1).map(n => n.name).join(' / ') || root.name);
+        path.setAttribute('aria-label', `Open folder ${path.textContent}`);
+        path.onclick = () => select(node.parent);
+        text.append(path);
+    }
+    if (node.broken) {
+        text.append(element('span', 'note bad', incomplete));
+    } else if (node.error) {
+        text.append(element('span', 'note', `Not readable as TGC: ${node.error.split('\n')[0]}`));
+    }
+    const symbol = icon(node.kind);
+    symbol.setAttribute('aria-label', kinds[node.kind]);
+    symbol.setAttribute('role', 'img');
+    symbol.removeAttribute('aria-hidden');
+    box.append(symbol, text);
+    name.append(box);
+
+    const size = element('td', 'size', node.kind === 'D' ? '' : formatSize(node.size));
+    if (node.kind !== 'D') size.title = `${node.size.toLocaleString('en')} bytes`;
+    const action = element('td', 'action');
+    if (node.kind !== 'D' && !node.broken) {
+        const target = node.target ?? node.name;
+        const button = element('button', 'small', 'Save');
+        button.setAttribute('aria-label', `Save ${target}`);
+        if (node.target) button.title = `Saved as ${target}, matching its byte order`;
+        button.onclick = () => save(image.slice(node.offset, node.offset + node.size), target);
+        action.append(button);
+    }
+    row.append(name, size, action);
+    return row;
+}
+
+$('search').addEventListener('input', () => { if (root) { $('list-box').scrollTop = 0; render(); } });
+$('more').onclick = () => render(Infinity);
+for (const key of ['name', 'size']) {
+    $(`sort-${key}`).onclick = () => {
+        sort = { key, down: sort.key === key ? !sort.down : key === 'size' }; // biggest files first
+        render();
+    };
+}

@@ -1,4 +1,5 @@
-const $ = id => document.getElementById(id);
+import { $, element, formatSize, incomplete, save } from './page.js';
+import * as explorer from './explorer.js';
 
 // --- Calls into the worker ---
 const pending = new Map();
@@ -41,27 +42,46 @@ function loadLists() {
 
 // --- Page ---
 const orders = { BigEndian: 'big-endian', ByteSwapped: 'byte-swapped', WordSwapped: 'word-swapped', Unknown: 'unknown byte order' };
-const formatSize = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MiB` : `${(bytes / 1024).toFixed(1)} KiB`;
-function element(tag, className, text) {
-    const e = document.createElement(tag);
-    if (className) e.className = className;
-    if (text !== undefined) e.textContent = text; // never as HTML: the names come from the image
-    return e;
-}
 function setStatus(text, isError) {
     $('status').textContent = text;
     $('status').classList.toggle('error', !!isError);
 }
-function save(blob, name) {
-    const url = URL.createObjectURL(blob);
-    const a = element('a');
-    a.href = url;
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
-
+// --- Tabs. Every step (tab or folder) is an entry in the history of the browser, so its back button works. ---
 let current = 0;
+let tab = 'roms';
+function showTab(name) {
+    tab = name;
+    for (const id of ['roms', 'explorer']) {
+        const active = id === name;
+        $(`tab-${id}`).setAttribute('aria-selected', active);
+        $(`tab-${id}`).tabIndex = active ? 0 : -1;
+        $(id).hidden = !active;
+    }
+    document.body.classList.toggle('wide', name === 'explorer');
+}
+const state = () => ({ image: current, tab, folder: explorer.currentId() });
+function clickTab(name) {
+    if (name === tab) return;
+    showTab(name);
+    history.pushState(state(), '');
+}
+$('tab-roms').onclick = () => clickTab('roms');
+$('tab-explorer').onclick = () => clickTab('explorer');
+$('tabs').addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const other = tab === 'roms' ? 'explorer' : 'roms';
+    clickTab(other);
+    $(`tab-${other}`).focus();
+    e.preventDefault();
+});
+addEventListener('popstate', e => {
+    // Entries of an image that was opened before are skipped, it isn't loaded anymore
+    if (e.state?.image !== current || $('tabs').hidden) return;
+    showTab(e.state.tab);
+    explorer.goTo(e.state.folder);
+});
+history.replaceState(null, '');
+
 async function openFile(file) {
     const run = ++current;
     $('result').hidden = true;
@@ -80,14 +100,22 @@ async function openFile(file) {
     setStatus('');
     $('kind').textContent = image.Kind;
     $('title').textContent = image.GameName || image.FileName;
-    $('details').textContent = [image.GameCode, image.Region, image.Kind === 'N64 ROM' ? null : `${image.Files} files`, formatSize(file.size)]
+    $('details').textContent = [image.GameCode, image.Region, image.Kind === 'N64 ROM' ? null : `${image.Files.toLocaleString('en')} files`, formatSize(file.size)]
         .filter(Boolean).join(' · ');
+    const isRom = image.Kind === 'N64 ROM';
+    $('tabs').hidden = isRom;
+    $('tab-roms').textContent = `ROMs (${image.Roms.length})`;
     $('result').hidden = false;
+    document.body.classList.add('opened');
+    if (!isRom) explorer.open(file, file.name, image.Entries, () => history.pushState(state(), ''));
+    // Without a supported ROM the first tab would only say so
+    showTab(isRom || image.Roms.length > 0 ? 'roms' : 'explorer');
+    history.replaceState(state(), '');
     if (image.Roms.length === 0) {
         $('roms').append(element('p', 'empty', 'No supported Ocarina of Time, Master Quest or Majora’s Mask ROM found in this image.'));
         return;
     }
-    const rows = image.Roms.map(rom => addRom(rom, file, image.Kind !== 'N64 ROM'));
+    const rows = image.Roms.map(rom => addRom(rom, file, !isRom));
     for (const check of rows) {
         if (run !== current) return;
         await check();
@@ -107,7 +135,7 @@ function addRom(rom, file, canSave) {
     $('roms').append(row);
     const blob = file.slice(rom.Offset, rom.Offset + rom.Size);
     if (!rom.InFile) {
-        match.textContent = 'The image is truncated, this ROM is incomplete.';
+        match.textContent = incomplete;
         match.classList.add('bad');
         return async () => {};
     }
@@ -128,6 +156,8 @@ function addRom(rom, file, canSave) {
             if (matches.length) {
                 match.textContent = `Supported by ${matches.join('; ')}`;
                 match.classList.add('good');
+            } else if (rom.ByteOrder === 'ByteSwapped' || rom.ByteOrder === 'WordSwapped') {
+                match.textContent = 'The lists only contain big-endian ROMs (.z64). Convert this ROM first to check it.';
             } else if (lists.Complete) {
                 match.textContent = 'Not in any list of supported ROMs';
             } else {
