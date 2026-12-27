@@ -52,3 +52,10 @@ Doesn't update the lists of supported ROMs from GitHub, only uses the last downl
 .\GCIE-PS.ps1 [-FileIn] <String> [-ListFiles] <String> [-Force] [-Destination <String>]
 .\GCIE-PS.ps1 [-FileIn] <String> [-Extract] <String> [-NoPause] [-NoUpdate] [-TGCAsFile] [-Force] [-Destination <String>]
 ```
+
+## AI DISCLOSURE
+- [powershell_2025](https://github.com/Spodi/GCIE/tree/powershell_2025) and older branches: written by Spodi without the use of AI.
+- **powershell_2026** (this branch): based on powershell_2025, revised and extended with the assistance of AI (Claude).
+- [C# version](https://github.com/Spodi/GCIE): developed with AI (Claude) as a port of this branch.
+
+For code created without any AI involvement, use the branch powershell_2025.
