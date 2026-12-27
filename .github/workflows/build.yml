@@ -1,5 +1,6 @@
 # Builds the C# version of GCIE for all platforms (build.ps1) and tests the archives on Windows, Linux and macOS
-# (tests/Test-Build.ps1). Every archive is kept as an artifact of its own, named like the file (GCIE-<version>-<variant>).
+# (tests/Test-Build.ps1), on macOS only for releases and when started by hand. Every archive is kept as an artifact of its
+# own, named like the file (GCIE-<version>-<variant>).
 # Also called by release.yml with the version of the tag.
 name: Build
 
@@ -116,8 +117,6 @@ jobs:
             archive: linux-x64.tar.xz
           - os: ubuntu-24.04-arm
             archive: linux-arm64.tar.xz
-          - os: macos-latest
-            archive: osx-arm64.tar.xz
           - os: ubuntu-latest
             archive: portable-net10.tar.xz
           # GCIE.Core.dll: on Windows in Windows PowerShell 5.1 and PowerShell 7, on Linux in PowerShell 7
@@ -126,7 +125,7 @@ jobs:
           - os: ubuntu-latest
             archive: PowerShell.zip
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &test-steps
       - uses: actions/checkout@v6
       # The portable archive needs an installed .NET runtime
       - uses: actions/setup-dotnet@v5
@@ -145,3 +144,14 @@ jobs:
       - name: Test ${{ matrix.archive }}
         shell: pwsh
         run: ./tests/Test-Build.ps1 -Archive (Get-Item dist/GCIE-*-${{ matrix.archive }}).FullName -Online
+
+  # A job of its own: GitHub often has no free macOS runner, and then the job fails without having started. So it only runs
+  # for releases (release.yml passes a version) and when the workflow is started by hand, not for every push.
+  test-macos:
+    needs: build
+    if: inputs.version != '' || github.event_name == 'workflow_dispatch'
+    strategy:
+      matrix:
+        archive: [osx-arm64.tar.xz]
+    runs-on: macos-latest
+    steps: *test-steps
