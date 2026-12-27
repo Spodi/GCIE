@@ -49,6 +49,7 @@ function setStatus(text, isError) {
 // --- Tabs. Every step (tab or folder) is an entry in the history of the browser, so its back button works. ---
 let current = 0;
 let tab = 'roms';
+let isRom = false; // a single ROM, which has no files to explore
 function showTab(name) {
     tab = name;
     for (const id of ['roms', 'explorer']) {
@@ -76,7 +77,7 @@ $('tabs').addEventListener('keydown', e => {
 });
 addEventListener('popstate', e => {
     // Entries of an image that was opened before are skipped, it isn't loaded anymore
-    if (e.state?.image !== current || $('tabs').hidden) return;
+    if (e.state?.image !== current || isRom) return;
     showTab(e.state.tab);
     explorer.goTo(e.state.folder);
 });
@@ -102,12 +103,13 @@ async function openFile(file) {
     $('title').textContent = image.GameName || image.FileName;
     $('details').textContent = [image.GameCode, image.Region, image.Kind === 'N64 ROM' ? null : `${image.Files.toLocaleString('en')} files`, formatSize(file.size)]
         .filter(Boolean).join(' · ');
-    const isRom = image.Kind === 'N64 ROM';
-    $('tabs').hidden = isRom;
+    isRom = image.Kind === 'N64 ROM';
+    // Archives are not searched for ROMs, so there is only the explorer
+    $('tabs').hidden = isRom || image.Kind === 'RARC archive';
     $('tab-roms').textContent = `ROMs (${image.Roms.length})`;
     $('result').hidden = false;
     document.body.classList.add('opened');
-    if (!isRom) explorer.open(file, file.name, image.Entries, () => history.pushState(state(), ''), blob => call('openArchive', { blob }));
+    if (!isRom) explorer.open(image.Data ?? file, file.name, image.Entries, () => history.pushState(state(), ''), blob => call('openArchive', { blob }));
     // Without a supported ROM the first tab would only say so
     showTab(isRom || image.Roms.length > 0 ? 'roms' : 'explorer');
     history.replaceState(state(), '');

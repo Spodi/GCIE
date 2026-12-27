@@ -16,7 +16,7 @@ let steps = 0;      // counts every change of the list, to notice them while an 
 let zip = null;     // the ZIP that is being created
 
 /**
- * Shows the entries of an image. navigate is called when the user opens a folder. readArchive gets the blob of an archive and
+ * Shows the entries of an image or archive. file is the blob with their data. navigate is called when the user opens a folder. readArchive gets the blob of an archive and
  * returns a promise of { entries, data: blob of the decompressed archive, or null if it was not compressed }.
  */
 export function open(file, name, entries, navigate, readArchiveCallback) {
@@ -35,9 +35,9 @@ export function open(file, name, entries, navigate, readArchiveCallback) {
 /** Adds entries below a node. source is the blob that contains their data: the image or a decompressed archive. */
 function addEntries(entries, top, source) {
     const first = all.length;
-    for (const [parent, kind, name, size, offset, target, error] of entries) {
+    for (const [parent, kind, name, size, offset, target, error, compression] of entries) {
         const node = {
-            id: all.length, kind, name, size, offset, target, source,
+            id: all.length, kind, name, size, offset, target, source, compression,
             error: error && `Not readable as TGC: ${error.split('\n')[0]}`,
             parent: parent < 0 ? top : all[first + parent], children: kind === 'D' || kind === 'T' ? [] : null
         };
@@ -293,6 +293,8 @@ function listRow(node, withPath) {
         text.append(element('span', 'note bad', incomplete));
     } else if (node.error) {
         text.append(element('span', 'note', node.error));
+    } else if (node.compression) {
+        text.append(element('span', 'note', `Compressed with ${node.compression}`)); // and saved like that, too
     }
     const symbol = icon(node.kind);
     symbol.setAttribute('aria-label', kinds[node.kind]);

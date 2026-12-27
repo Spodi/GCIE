@@ -23,19 +23,24 @@ const config = getConfig();
 const app = (await getAssemblyExports(config.mainAssemblyName)).GCIE.Web.Program;
 await runMain(config.mainAssemblyName, []);
 
+/** Lets .NET read a file. If it was a compressed archive, its data is returned as a blob, so the page can cut the files out of it. */
+function read(blob, method) {
+    file = blob;
+    archiveData = null;
+    const result = JSON.parse(method());
+    const data = archiveData && new Blob([archiveData]);
+    archiveData = null;
+    return { result, data };
+}
+
 const commands = {
-    open(args) {
-        file = args.file;
-        return JSON.parse(app.Open(file.name, file.size));
+    open({ file }) {
+        const { result, data } = read(file, () => app.Open(file.name, file.size));
+        return { ...result, Data: data };
     },
-    // The data of a compressed archive is returned as a blob, so the page can cut the files out of it like out of the image
-    openArchive(args) {
-        file = args.blob;
-        archiveData = null;
-        const entries = JSON.parse(app.OpenArchive(file.size));
-        const data = archiveData && new Blob([archiveData]);
-        archiveData = null;
-        return { entries, data };
+    openArchive({ blob }) {
+        const { result, data } = read(blob, () => app.OpenArchive(blob.size));
+        return { entries: result, data };
     },
     async loadLists(args) {
         return JSON.parse(await app.LoadLists(args.cached));

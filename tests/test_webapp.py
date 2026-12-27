@@ -212,6 +212,11 @@ def test(browser, url, images, work):
     _, files = app.save_zip(page.locator('#zip-folder'))
     check(sorted(files) == ['old.szp', 'other.arc', 'packed.SZS', 'plain.arc'] and files['packed.SZS'][:4] == b'Yaz0', 'Archive: as a file in the ZIP of its folder', list(files))
     page.click('#crumbs button >> nth=0')
+    app.click_folder('arc')
+    app.click_folder('plain.arc')
+    app.click_folder('sub')
+    check('Compressed with Yaz0' in page.text_content('#list tr:has-text("packed.bin")'), 'Archive: file that is compressed on its own', page.text_content('#list'))
+    page.click('#crumbs button >> nth=0')
     app.click_folder('outer.arc')
     page.wait_for_function("document.querySelectorAll('#crumbs li').length === 2")
     app.click_folder('inner.szs')
@@ -224,6 +229,20 @@ def test(browser, url, images, work):
     check(app.names() == ['inner.szs', 'note.txt'], 'Archive: back button of the browser', app.names())
     page.fill('#search', '*.txt')
     check(sorted(app.names()) == ['note.txt'] + ['text.txt'] * 4, 'Archive: content searched after it was opened', app.names())
+
+    # A single archive, recognized by its content
+    for archive in ('plain.arc', 'packed.szs', 'packed.szp'):
+        renamed = work / f'{archive}.bin'
+        renamed.write_bytes((images / archive).read_bytes())
+        error = app.open(renamed)
+        check(not error and page.text_content('#kind') == 'RARC archive' and app.names() == ['empty', 'sub', 'nothing.bin', 'text.txt'],
+              f'Single archive: {archive}', (error, app.names()))
+        check(not page.is_visible('#tabs') and page.is_visible('#explorer'), f'Single archive: only the explorer for {archive}')
+        app.click_folder('sub')
+        page.go_back()
+        page.wait_for_function("document.querySelectorAll('#crumbs li').length === 1")
+        _, data = app.save(page.locator('#list tr', has_text='text.txt').locator('.small'))
+        check(data == text, f'Single archive: file from {archive} saved')
 
     # --- Other files ---
     app.open(images / 'roms.gcm')
@@ -251,6 +270,7 @@ def test(browser, url, images, work):
     for file, data, expected in (
             ('text.iso', b'no image' * 100, 'neither a GameCube image'),
             ('empty.iso', b'', 'neither a GameCube image'),
+            ('damaged.szs', (images / 'packed.szs').read_bytes()[:300], 'Unexpected end of the Yaz0 data'),
             ('image.rvz', b'RVZ\x01' + bytes(100), 'RVZ images are not supported'),
             ('short.gcm', image[:500], 'The image may be truncated')):
         (work / file).write_bytes(data)

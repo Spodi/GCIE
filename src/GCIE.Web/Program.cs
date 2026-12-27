@@ -28,8 +28,8 @@ namespace GCIE.Web
         }
 
         /// <summary>
-        /// Reads an image (GCM/ISO, TGC) or a ROM. Returns the ROMs with their position in the file and, for an image, all
-        /// entries of its file system (see AddEntries).
+        /// Reads an image (GCM/ISO, TGC), a RARC archive or a ROM. Returns the ROMs with their position in the file and, for an
+        /// image or archive, all entries of its file system (see AddEntries and OpenArchive).
         /// </summary>
         [JSExport]
         internal static string Open(string name, [JSMarshalAs<JSType.Number>] long size)
@@ -62,7 +62,17 @@ namespace GCIE.Web
                     result["Kind"] = "TGC image";
                     break;
                 case ImageFormat.Unknown:
-                    throw new InvalidDataException("This is neither a GameCube image (ISO, GCM, TGC) nor an N64 ROM.");
+                    // A single file, so its content can decide and not only the extension
+                    if (!RARC.IsRARC(stream, new FileEntry { Size = (uint)Math.Min(size, uint.MaxValue) }))
+                    {
+                        throw new InvalidDataException("This is neither a GameCube image (ISO, GCM, TGC) nor a RARC archive or N64 ROM.");
+                    }
+                    RARC archive = ReadArchive(stream);
+                    result["Kind"] = "RARC archive";
+                    result["Files"] = archive.Entries.Count(e => !e.IsDirectory);
+                    result["Roms"] = new List<object>();
+                    result["Entries"] = DescribeArchive(archive);
+                    return Json.Serialize(result, false);
                 default:
                     throw new InvalidDataException(ImageFile.GetNotSupportedMessage(format));
             }
@@ -134,23 +144,40 @@ namespace GCIE.Web
         [JSExport]
         internal static string OpenArchive([JSMarshalAs<JSType.Number>] long size)
         {
-            RARC archive;
             using (BrowserFileStream stream = new BrowserFileStream(size))
             {
-                byte[] data = new byte[size];
-                if (StreamUtil.ReadBlock(stream, data, data.Length) != data.Length)
-                {
-                    throw new EndOfStreamException("Unexpected end of the image.");
-                }
-                archive = new RARC(data);
+                return Json.Serialize(DescribeArchive(ReadArchive(stream)), false);
             }
+        }
+
+        /// <summary>Reads a file that is a RARC archive and passes its data to the page if it was compressed.</summary>
+        private static RARC ReadArchive(Stream stream)
+        {
+            byte[] data = new byte[stream.Length];
+            stream.Seek(0, SeekOrigin.Begin);
+            if (StreamUtil.ReadBlock(stream, data, data.Length) != data.Length)
+            {
+                throw new EndOfStreamException("Unexpected end of the file.");
+            }
+            RARC archive = new RARC(data);
             if (archive.IsCompressed)
             {
                 SetArchiveData(archive.GetArchiveData());
             }
-            return Json.Serialize(archive.Entries.Select(e => (object)(e.IsDirectory
+            return archive;
+        }
+
+        /// <summary>The entries as in AddEntries, followed by the compression of a file that is compressed on its own (or null).</summary>
+        private static List<object> DescribeArchive(RARC archive)
+        {
+            return archive.Entries.Select(e => (object)(e.IsDirectory
                 ? new List<object> { e.ParentIndex, "D", e.Name }
-                : new List<object> { e.ParentIndex, GetKind(e.Name), e.Name, (long)e.Size, e.Offset })).ToList(), false);
+                : new List<object> { e.ParentIndex, GetKind(e.Name), e.Name, (long)e.Size, e.Offset, null, null, GetCompression(e.Attributes) })).ToList();
+        }
+
+        private static string GetCompression(RARCAttributes attributes)
+        {
+            return (attributes & RARCAttributes.Compressed) == 0 ? null : (attributes & RARCAttributes.Yaz0) != 0 ? "Yaz0" : "Yay0";
         }
 
         [JSImport("setArchiveData", "worker.js")]
