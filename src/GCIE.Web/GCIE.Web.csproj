@@ -27,4 +27,15 @@
     <Compile Include="*.cs" />
   </ItemGroup>
 
+
+  <!-- The license of .NET (MIT) requires its text to be passed on together with the runtime, which is part of the page -->
+  <Target Name="AddLicenses" AfterTargets="Publish">
+    <ItemGroup>
+      <DotNetLicense Include="@(ResolvedRuntimePack->'%(PackageDirectory)/LICENSE.TXT')" />
+      <DotNetLicense Include="@(ResolvedRuntimePack->'%(PackageDirectory)/THIRD-PARTY-NOTICES.TXT')" />
+    </ItemGroup>
+    <Error Condition="'@(DotNetLicense)' == ''" Text="The license files of the .NET runtime were not found." />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)../../LICENSE" DestinationFiles="$(PublishDir)wwwroot/licenses/GCIE.txt" />
+    <Copy SourceFiles="@(DotNetLicense)" DestinationFiles="@(DotNetLicense->'$(PublishDir)wwwroot/licenses/dotnet-%(Filename).txt')" />
+  </Target>
 </Project>

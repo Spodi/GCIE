@@ -120,6 +120,8 @@ def test(browser, url, images, work):
     app = App(page, url)
     app.start()
     check(not github.requests, 'Nothing is requested from GitHub when the page is opened')
+    licenses = [page.request.get(url + a.get_attribute('href')) for a in page.locator('footer a[href^="licenses/"]').all()]
+    check(len(licenses) == 3 and all(r.ok and len(r.text()) > 500 for r in licenses), 'License texts available', [r.status for r in licenses])
 
     # --- ROMs ---
     error = app.open(images / 'test.gcm')

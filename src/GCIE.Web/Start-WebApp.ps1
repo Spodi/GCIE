@@ -24,6 +24,7 @@ $types = @{
     '.js'   = 'text/javascript; charset=utf-8'
     '.wasm' = 'application/wasm'
     '.json' = 'application/json'
+    '.txt'  = 'text/plain; charset=utf-8'
 }
 
 $listener = New-Object System.Net.HttpListener

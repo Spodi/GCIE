@@ -1,4 +1,5 @@
 # Builds the web app (src/GCIE.Web) and tests it in Chromium and Firefox (tests/test_webapp.py).
+# On main, it is published at https://spodi.github.io/GCIE/ if all tests pass.
 # Separate from build.yml, because the web app is not part of the archives and releases yet.
 name: Web app
 
@@ -40,3 +41,29 @@ jobs:
           python -m playwright install --with-deps chromium firefox
       - name: Test
         run: python tests/test_webapp.py dist/web/wwwroot
+      # Exactly the files that were tested
+      - name: Upload the page
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/web/wwwroot
+
+  # Requires "GitHub Actions" as source in the settings of the repository (Pages)
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # One after the other, without interrupting a running one
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Publish the page
+        id: deployment
+        uses: actions/deploy-pages@v5

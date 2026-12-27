@@ -175,7 +175,7 @@ The archives are written to `dist/`. `tests/Test-Build.ps1` tests an archive on 
 ```
 The version is taken from `src/Directory.Build.props` and can be overridden with `-Version` (for example `./build.ps1 -Version 26.12.15`).
 
-`src/GCIE.Web` contains a web app that runs in the browser and is still in development. It finds, verifies and saves the ROMs of an image and shows all its files, including those in TGC images and RARC archives, which can also be opened directly. They can be saved individually or as a ZIP of a whole folder. The image is only read locally and never uploaded. It is not part of `build.ps1` and the releases yet. To build it and start it on the local computer:
+`src/GCIE.Web` contains the web app at <https://spodi.github.io/GCIE/>. It runs in the browser and is still in development. It finds, verifies and saves the ROMs of an image and shows all its files, including those in TGC images and RARC archives, which can also be opened directly. They can be saved individually or as a ZIP of a whole folder. The image is only read locally and never uploaded. It is not part of `build.ps1` and the releases yet. To build it and start it on the local computer:
 ```
 dotnet publish src/GCIE.Web -c Release -o dist/web
 ./src/GCIE.Web/Start-WebApp.ps1
@@ -185,7 +185,7 @@ dotnet publish src/GCIE.Web -c Release -o dist/web
 python3 tests/test_webapp.py dist/web/wwwroot
 ```
 
-Every change is built by GitHub Actions, and the archives are tested on Windows and Linux. The macOS archive is only tested for releases. The web app is tested in Chromium and Firefox. Releases are created by pushing a tag of the form `cs-YY.MM.DD`, or `cs-YY.MM.DD.N` for a further release on the same day. The workflow builds and tests all archives with this version and attaches them to a draft release, which is then published manually. Tags of the PowerShell version start with `ps-`.
+Every change is built by GitHub Actions, and the archives are tested on Windows and Linux. The macOS archive is only tested for releases. The web app is tested in Chromium and Firefox, and published if all tests pass. Releases are created by pushing a tag of the form `cs-YY.MM.DD`, or `cs-YY.MM.DD.N` for a further release on the same day. The workflow builds and tests all archives with this version and attaches them to a draft release, which is then published manually. Tags of the PowerShell version start with `ps-`.
 
 ## PowerShell version
 GCIE was originally developed as a PowerShell script (GCIE-PS), which remains available in the following branches:
