@@ -311,6 +311,13 @@ def test(browser, url, images, work):
     page.click('#tab-explorer')
     check(not page.is_visible('#tree') and page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'Narrow screen: one column, nothing cut off')
 
+    # --- Without HTTPS (and not on localhost) there is no crypto.subtle ---
+    github.requests.clear()
+    page.add_init_script("Object.defineProperty(Crypto.prototype, 'subtle', { get: () => undefined })")
+    app.start()
+    app.open(rom_file)
+    check('only allows this on HTTPS pages' in app.matches()[0] and not github.requests, 'No SHA1 without HTTPS: message', app.matches())
+
     check(not app.errors, 'No errors in the scripts of the page', app.errors)
     context.close()
 

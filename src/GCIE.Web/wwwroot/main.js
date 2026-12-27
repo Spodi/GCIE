@@ -151,6 +151,11 @@ function addRom(rom, file, canSave) {
         row.append(button);
     }
     return async () => {
+        // Browsers only offer SHA1 (crypto.subtle) on pages that can't be changed on their way
+        if (!crypto.subtle) {
+            match.textContent = 'Not checked: the browser only allows this on HTTPS pages or localhost.';
+            return;
+        }
         try {
             const start = performance.now();
             const sha1 = await call('sha1', { blob });
