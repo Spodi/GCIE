@@ -45,7 +45,18 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .wide main { max-width: 80rem; }
-.opened #drop { padding: 1rem; margin-top: 1.25rem; }
+#hint { display: block; }
+/* As soon as a file is open, the top only takes one line. Files can be dropped anywhere on the page. */
+.opened main { padding: 1rem 1rem 1rem; }
+.opened header { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; justify-content: space-between; }
+.opened h1 { font-size: 1.1rem; margin: 0; }
+.opened #intro, .opened #hint { display: none; }
+.opened #drop { margin: 0; padding: .5rem 1rem; border-radius: 8px; }
+.opened footer { margin-top: 1rem; }
+/* The explorer fills the window, so everything below the list is visible without scrolling */
+.opened.wide main { min-height: 100vh; min-height: 100dvh; }
+.opened.wide :is(main, #result, #explorer) { display: flex; flex-direction: column; }
+.opened.wide :is(#result, #explorer) { flex: 1; }
 #tabs { display: flex; gap: 1.5rem; margin-top: 1.25rem; border-bottom: 1px solid var(--line); }
 #tabs button { padding: .6rem 0; min-height: 44px; color: var(--dim); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; }
 #tabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); }
@@ -56,7 +67,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #crumbs li + li::before { content: "/"; margin: 0 .5rem; color: var(--dim); }
 #crumbs .link { color: var(--accent); overflow-wrap: anywhere; }
 #search { flex: 0 1 18rem; min-width: 0; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .45rem .75rem; min-height: 44px; }
-.panes { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); height: clamp(20rem, 65vh, 50rem); background: var(--card);
+.panes { display: grid; grid-template: minmax(0, 1fr) / minmax(12rem, 18rem) minmax(0, 1fr); flex: 1 0 20rem; background: var(--card);
   border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 #tree, #tree ul { list-style: none; margin: 0; padding: 0; }
 #tree { overflow: auto; padding: .5rem; border-right: 1px solid var(--line); }
@@ -118,13 +129,15 @@ a { color: var(--accent); }
   <symbol id="icon-F" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4.5 1.5A1.5 1.5 0 0 0 3 3v10a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 13 13V5.5l-4-4zM8.5 3l3 3h-3z"/></symbol>
 </svg>
 <main>
-  <h1>GameCube Image Extractor</h1>
-  <p class="dim">Finds the Ocarina of Time, Master Quest and Majora’s Mask ROMs in a GameCube image and shows all its files. Your file stays on your computer.</p>
-  <label id="drop">
-    <input id="file" type="file" aria-describedby="hint">
-    <span><strong>Choose a file</strong> or drop it here</span><br>
-    <span id="hint" class="dim">ISO, GCM or TGC image, RARC archive, or an N64 ROM to check</span>
-  </label>
+  <header>
+    <h1>GameCube Image Extractor</h1>
+    <p id="intro" class="dim">Finds the Ocarina of Time, Master Quest and Majora’s Mask ROMs in a GameCube image and shows all its files. Your file stays on your computer.</p>
+    <label id="drop">
+      <input id="file" type="file" aria-describedby="hint">
+      <span><strong>Choose a file</strong> or drop it here</span>
+      <span id="hint" class="dim">ISO, GCM or TGC image, RARC archive, or an N64 ROM to check</span>
+    </label>
+  </header>
   <p id="status" role="status"></p>
   <section id="result" hidden>
     <p id="kind"></p>

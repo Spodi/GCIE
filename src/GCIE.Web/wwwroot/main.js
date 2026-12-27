@@ -93,7 +93,10 @@ async function openFile(file) {
     try {
         image = await call('open', { file });
     } catch (error) {
-        if (run === current) setStatus(error.message, true);
+        if (run === current) {
+            setStatus(error.message, true);
+            document.body.classList.remove('opened');
+        }
         return;
     }
     if (run !== current) return;

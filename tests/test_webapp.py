@@ -297,6 +297,14 @@ def test(browser, url, images, work):
     app.open(rom_file)
     check('Not checked' in app.matches()[0], 'No lists at all', app.matches())
 
+    # --- Size of the window: the explorer fills it, everything is visible without scrolling (unless it is very low) ---
+    app.open(images / 'test.gcm')
+    page.click('#tab-explorer')
+    for size in ({'width': 2560, 'height': 1300}, {'width': 1920, 'height': 940}):
+        page.set_viewport_size(size)
+        bottom = page.evaluate("document.querySelector('footer').getBoundingClientRect().bottom + scrollY")
+        check(size['height'] - 40 < bottom <= size['height'], f"Window with {size['width']} x {size['height']}: nothing to scroll", bottom)
+
     # --- Narrow screen ---
     page.set_viewport_size({'width': 380, 'height': 800})
     app.open(images / 'test.gcm')
