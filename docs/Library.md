@@ -1,11 +1,12 @@
 # Using GCIE.Core in .NET projects
+[Back to the README](../README.md)
 
 `GCIE.Core.dll` contains the classes that GCIE and the PowerShell module are based on. It can also be referenced by other .NET programs, for example to read the file system of GameCube images, extract files or verify N64 ROMs.
 
 ## Requirements
 The library targets .NET Standard 2.0, so it can be used by all .NET implementations that support this standard. It is tested with .NET Framework 4.8 and .NET 10. The library has no dependencies that need to be shipped with it.
 
-The library is a .NET assembly and requires a .NET runtime in the process that loads it. Programs written in other languages (for example C, C++, Rust or Python) cannot load it directly. They can run the program GCIE instead and read its output: `-ListFiles JsonLines` lists the files of an image, and `-JsonLines` returns the results of the verification. Each line is a JSON object. See [Processing the output](../README.md#processing-the-output) in the README.
+The library is a .NET assembly and requires a .NET runtime in the process that loads it. Programs written in other languages (for example C, C++, Rust or Python) cannot load it directly. They can run the program GCIE instead and read its output: `-ListFiles JsonLines` lists the files of an image, and `-JsonLines` returns the results of the verification. Each line is a JSON object. See [Processing the output](Command-Line.md#processing-the-output) in the command line reference.
 
 ## Obtaining the library
 The library is included in the PowerShell archive (`GCIE-<version>-PowerShell.zip`) on the [releases page](https://github.com/Spodi/GCIE/releases), in the folder `GCIE`. The file `GCIE.Core.xml` next to it contains the documentation comments for IntelliSense. It can also be built from source:

@@ -53,6 +53,29 @@ function Invoke-Program {
     return [PSCustomObject]@{ ExitCode = $code; Out = $out; Err = $err }
 }
 
+# Returns the links in the Markdown files of a folder that lead nowhere: missing files and missing sections (#...).
+function Get-BrokenLink {
+    param([string] $Folder)
+    # Sections as GitHub names them: lower case, spaces become "-", other special characters are removed
+    $sections = @{}
+    $files = Get-ChildItem -LiteralPath $Folder -Recurse -File -Filter *.md
+    foreach ($file in $files) {
+        $sections[$file.FullName] = @(Select-String -LiteralPath $file.FullName -Pattern '^#+ (.+)$' | ForEach-Object {
+                $_.Matches[0].Groups[1].Value.ToLowerInvariant() -replace '[^\w\- ]' -replace ' ', '-'
+            })
+    }
+    foreach ($file in $files) {
+        $links = Select-String -LiteralPath $file.FullName -Pattern '\]\((?![a-z]+:)([^)#\s]*)(?:#([^)\s]+))?\)' -AllMatches | ForEach-Object Matches
+        foreach ($link in $links) {
+            $target = if ($link.Groups[1].Value) { [System.IO.Path]::GetFullPath((Join-Path $file.DirectoryName $link.Groups[1].Value)) } else { $file.FullName }
+            $section = $link.Groups[2].Value
+            if (-not (Test-Path -LiteralPath $target) -or ($section -and $section -notin $sections[$target])) {
+                "$($file.Name): $($link.Value)"
+            }
+        }
+    }
+}
+
 function ConvertFrom-JsonLines {
     param([string[]] $Lines)
     return @($Lines | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
@@ -74,6 +97,11 @@ try {
     }
     $bin = @(Get-ChildItem -LiteralPath $unpacked -Directory)[0].FullName
     Write-Host "Testing $bin" -ForegroundColor Cyan
+
+    # --- Documents ---
+    $documents = @(Get-ChildItem -LiteralPath $bin -Recurse -File -Filter *.md)
+    $broken = @(Get-BrokenLink $bin)
+    Assert ($documents.Count -ge 2 -and $broken.Count -eq 0) "Links in the documents ($($documents.Count) files$(if ($broken) { ', broken: ' + ($broken -join ', ') }))"
 
     # --- Test image ---
     $images = Join-Path $work 'img'

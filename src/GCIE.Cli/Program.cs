@@ -12,7 +12,7 @@ using GC;
 namespace GCIE.Cli
 {
     /// <summary>
-    /// GameCube Image Extractor. Port of GCIE-PS.ps1 and validateHMHash.ps1, see README.md for the parameters and exit codes.
+    /// GameCube Image Extractor. Port of GCIE-PS.ps1 and validateHMHash.ps1, see docs/Command-Line.md for the parameters and exit codes.
     /// </summary>
     internal static class Program
     {

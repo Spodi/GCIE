@@ -11,7 +11,8 @@ on:
     paths:
       - 'src/**'
       - 'tests/**'
-      - 'docs/GCIE/**'
+      - 'docs/**'
+      - 'README.md'
       - 'build.ps1'
       - '.github/workflows/build.yml'
   pull_request:

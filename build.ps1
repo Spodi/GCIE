@@ -14,7 +14,7 @@ Variants (each one is an archive in -OutputPath):
 - Portable:      GCIE-<version>-portable-net10.tar.xz      Needs an installed .NET 10 runtime (or newer), runs on every platform.
 - PowerShell:    GCIE-<version>-PowerShell.zip             PowerShell module GCIE (Windows PowerShell 5.1 and PowerShell 7) with examples.
 
-Every archive contains LICENSE and README.md. SHA256SUMS.txt lists the hashes of all archives.
+Every archive contains LICENSE, README.md and the part of the documentation that belongs to it. SHA256SUMS.txt lists the hashes of all archives.
 
 .EXAMPLE
 ./build.ps1
@@ -50,11 +50,6 @@ Set-StrictMode -Version 3.0
 
 $program = Join-Path $PSScriptRoot 'src/GCIE.Cli/GCIE.Cli.csproj'
 $library = Join-Path $PSScriptRoot 'src/GCIE.Core/GCIE.Core.csproj'
-# Files of every archive besides the programs
-$docs = @(
-    Join-Path $PSScriptRoot 'LICENSE'
-    Join-Path $PSScriptRoot 'README.md'
-)
 
 # Runs dotnet and stops if it fails (native programs don't stop the script by themselves).
 # The arguments are passed as one array: loose arguments like "-o" would be taken as parameters of this function.
@@ -67,13 +62,40 @@ function Invoke-DotNet {
     }
 }
 
+# Copies LICENSE, README.md and the given documents into an archive folder, with the folder structure of the repository.
+# Links to files that are not in the archive are changed to GitHub. So call it after everything else is in the folder.
+function Copy-Documents {
+    param([string] $Folder, [string[]] $Name)
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LICENSE') -Destination $Folder
+    [void](New-Item -ItemType Directory -Path (Join-Path $Folder 'docs') -Force)
+    $documents = @('README.md') + $Name
+    foreach ($document in $documents) {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $document) -Destination (Join-Path $Folder $document)
+    }
+    foreach ($document in $documents) {
+        $path = Join-Path $Folder $document
+        # Relative links: neither with a protocol (https:) nor only to a section of the same file (#...)
+        $text = [regex]::Replace([System.IO.File]::ReadAllText($path), '\]\((?![a-z]+:|#)([^)#\s]+)(#[^)\s]*)?\)', {
+                param($link)
+                $target = [System.IO.Path]::GetFullPath((Join-Path (Split-Path $path) $link.Groups[1].Value))
+                if (Test-Path -LiteralPath $target) { return $link.Value }
+                $relative = [System.IO.Path]::GetRelativePath($Folder, $target).Replace('\', '/')
+                $source = Join-Path $PSScriptRoot $relative
+                if (-not (Test-Path -LiteralPath $source)) { throw "Broken link in ${document}: $($link.Value)" }
+                $type = if (Test-Path -LiteralPath $source -PathType Container) { 'tree' } else { 'blob' }
+                return "](https://github.com/Spodi/GCIE/$type/main/$relative$($link.Groups[2].Value))"
+            })
+        [System.IO.File]::WriteAllText($path, $text, [System.Text.UTF8Encoding]::new($false))
+    }
+}
+
 # Publishes the program (or builds the library) into a folder and adds the documents.
 function Publish-Project {
     param([string] $Project, [string] $Folder, [string[]] $Arguments, [string] $Command = 'publish')
     Invoke-DotNet (@($Command, $Project, '-c', $Configuration, '-o', $Folder, "-p:Version=$version", '-p:ContinuousIntegrationBuild=true', '--nologo') + $Arguments)
     # Debug symbols, the XML documentation and dependency lists of the library are not needed
     Get-ChildItem -LiteralPath $Folder -File | Where-Object { $_.Extension -in '.pdb', '.xml' -or $_.Name -eq 'GCIE.Core.deps.json' } | Remove-Item
-    Copy-Item -LiteralPath $docs -Destination $Folder
+    Copy-Documents $Folder 'docs/Command-Line.md'
 }
 
 # Packs a folder into "<Name>.zip" or "<Name>.tar.xz" in the output folder. The archive contains a folder named like the archive.
@@ -191,14 +213,14 @@ if ('PowerShell' -in $Variant) {
     $manifest = $manifest -replace "ModuleVersion(\s*)= '0\.0\.0'", "ModuleVersion`$1= '$version'"
     [System.IO.File]::WriteAllText((Join-Path $module 'GCIE.psd1'), $manifest, [System.Text.UTF8Encoding]::new($false))
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'examples') -Destination $folder -Recurse
-    Copy-Item -LiteralPath $docs -Destination $folder
+    Copy-Documents $folder 'docs/PowerShell-Module.md', 'docs/Library.md'
     Compress-Folder $folder "GCIE-$version-PowerShell" 'zip'
 }
 
 Remove-Item -LiteralPath $stage -Recurse -Force
 
 # Hashes of all archives, in the format of sha256sum (can be checked with "sha256sum -c SHA256SUMS.txt")
-$sums = Get-ChildItem -LiteralPath $OutputPath -File | Where-Object Name -Match '\.(zip|tar\.gz)$' | Sort-Object Name | ForEach-Object {
+$sums = Get-ChildItem -LiteralPath $OutputPath -File | Where-Object Name -Match '\.(zip|tar\.xz)$' | Sort-Object Name | ForEach-Object {
     (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name
 }
 [System.IO.File]::WriteAllText((Join-Path $OutputPath 'SHA256SUMS.txt'), ($sums -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
