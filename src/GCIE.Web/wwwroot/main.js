@@ -10,6 +10,7 @@ ready.catch(() => {});
 const worker = new Worker('./worker.js', { type: 'module' });
 worker.onmessage = e => {
     if (e.data.ready) { markReady(); return; }
+    if (e.data.progress !== undefined) { showProgress(e.data.progress); return; }
     const call = pending.get(e.data.id);
     pending.delete(e.data.id);
     if (e.data.error !== undefined) call.reject(new Error(e.data.error)); else call.resolve(e.data.result);
@@ -192,4 +193,14 @@ addEventListener('drop', e => {
     $('drop').classList.remove('over');
     if (e.dataTransfer.files[0]) openFile(e.dataTransfer.files[0]);
 });
-ready.then(() => { document.documentElement.dataset.ready = 'true'; }, error => setStatus(error.message, true));
+
+// --- Progress of loading GCIE itself. Only shown if it takes a moment, so it doesn't flash up with every visit. ---
+function showProgress(part) {
+    $('loading-bar').value = part;
+    $('loading-text').textContent = `Loading GCIE … ${Math.floor(part * 100)} %`;
+}
+const loadingTimer = setTimeout(() => { $('loading').hidden = false; }, 300);
+ready.finally(() => {
+    clearTimeout(loadingTimer);
+    $('loading').hidden = true;
+}).then(() => { document.documentElement.dataset.ready = 'true'; }, error => setStatus(error.message, true));

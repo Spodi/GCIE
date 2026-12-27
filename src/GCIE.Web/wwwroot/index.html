@@ -46,6 +46,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 .wide main { max-width: 80rem; }
 #hint { display: block; }
+#loading { margin: 1rem 0 0; font-variant-numeric: tabular-nums; }
+#loading-bar { display: block; width: 100%; height: .5rem; margin-top: .35rem; accent-color: var(--accent); }
 /* As soon as a file is open, the top only takes one line. Files can be dropped anywhere on the page. */
 .opened main { padding: 1rem 1rem 1rem; }
 .opened header { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; align-items: center; justify-content: space-between; }
@@ -138,6 +140,7 @@ a { color: var(--accent); }
       <span id="hint" class="dim">ISO, GCM or TGC image, RARC archive, or an N64 ROM to check</span>
     </label>
   </header>
+  <p id="loading" class="dim" hidden><label id="loading-text" for="loading-bar">Loading GCIE …</label><progress id="loading-bar" value="0"></progress></p>
   <p id="status" role="status"></p>
   <section id="result" hidden>
     <p id="kind"></p>

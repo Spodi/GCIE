@@ -5,7 +5,29 @@ const reader = new FileReaderSync();
 let file = null;        // the file (or the part of it) that .NET reads
 let archiveData = null; // see setArchiveData in Program.cs
 
-const { setModuleImports, getAssemblyExports, getConfig, runMain } = await dotnet.create();
+// Size of all .wasm files in _framework, for the progress bar. The server can't tell it: if it compresses the files, it only
+// knows the compressed size. The test of the web app checks that the number is still about right.
+const totalSize = 5250000;
+let loaded = 0;
+
+/** Downloads a part of .NET and reports the progress. The name of every file contains its hash, so it is never outdated. */
+async function download(uri) {
+    const response = await fetch(uri);
+    if (!response.ok || !response.body) return response;
+    const counter = new TransformStream({
+        transform(chunk, controller) {
+            loaded += chunk.byteLength;
+            self.postMessage({ progress: Math.min(loaded / totalSize, 1) });
+            controller.enqueue(chunk);
+        }
+    });
+    return new Response(response.body.pipeThrough(counter), { status: response.status, headers: response.headers });
+}
+
+const { setModuleImports, getAssemblyExports, getConfig, runMain } = await dotnet
+    // Scripts have to be loaded by .NET itself (undefined)
+    .withResourceLoader((type, name, uri) => uri.endsWith('.wasm') ? download(uri) : undefined)
+    .create();
 setModuleImports('worker.js', {
     readFile: (offset, target) => {
         const data = new Uint8Array(reader.readAsArrayBuffer(file.slice(offset, offset + target.byteLength)));

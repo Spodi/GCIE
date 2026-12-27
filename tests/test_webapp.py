@@ -120,6 +120,8 @@ def test(browser, url, images, work):
     app = App(page, url)
     app.start()
     check(not github.requests, 'Nothing is requested from GitHub when the page is opened')
+    check(page.evaluate("document.querySelector('#loading-bar').value") > 0.9 and not page.is_visible('#loading'), 'Loading: progress reported, hidden at the end',
+          page.evaluate("document.querySelector('#loading-bar').value"))
     licenses = [page.request.get(url + a.get_attribute('href')) for a in page.locator('footer a[href^="licenses/"]').all()]
     check(len(licenses) == 3 and all(r.ok and len(r.text()) > 500 for r in licenses), 'License texts available', [r.status for r in licenses])
 
@@ -324,6 +326,27 @@ def test(browser, url, images, work):
     context.close()
 
 
+def test_slow_start(browser, url, wwwroot):
+    """One of the big files of .NET is held back: the progress has to be visible, and a file can already be chosen meanwhile."""
+    size = sum(f.stat().st_size for f in (wwwroot / '_framework').glob('*.wasm'))
+    expected = int(re.search(r'totalSize = (\d+)', (wwwroot / 'worker.js').read_text(encoding='utf-8')).group(1))
+    check(abs(size / expected - 1) < 0.1, 'Loading: total size in worker.js is about right', f'{expected}, but the files have {size} bytes')
+    context = browser.new_context()
+    page = context.new_page()
+    held = []
+    context.route('**/_framework/dotnet.native*.wasm', lambda route: held.append(route))
+    page.goto(url)
+    page.wait_for_selector('#loading', timeout=TIMEOUT)
+    page.wait_for_function("document.querySelector('#loading-bar').value > 0.2", timeout=TIMEOUT)
+    part = page.evaluate("document.querySelector('#loading-bar').value")
+    check(part < 0.6 and 'Loading GCIE' in page.text_content('#loading-text'), 'Loading: progress shown on a slow connection', part)
+    while held:
+        held.pop().continue_()
+    page.wait_for_selector('html[data-ready]', timeout=TIMEOUT)
+    check(not page.is_visible('#loading'), 'Loading: progress hidden after a slow start')
+    context.close()
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
@@ -357,6 +380,7 @@ def main():
                 work = pathlib.Path(temp, name)
                 work.mkdir()
                 test(browser, url, images, work)
+                test_slow_start(browser, url, wwwroot)
                 browser.close()
     finally:
         if os.name == 'nt':
