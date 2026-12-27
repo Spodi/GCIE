@@ -31,8 +31,8 @@ Extracts all files where their full name (path + name) matches this regular expr
 ### -ListFiles <"Object", "Text", "Json"\>
 Lists all files in the image. "Object" sends the file information as objects to the pipeline. "Text" and "Json" save the file information as "FileList.txt" or "FileList.json" in the output folder (see -Destination).
 
-### -TGCAsFolder
-Off (default): a .tgc is treated like any other file, its file system is not read. On: a .tgc is treated like a folder and its file system is read recursively. On extraction a folder with the contents is created instead of the .tgc file. (The automatic ROM extraction always reads .tgc files, because the ROMs are stored in them.)
+### -TGCAsFile
+Extracts matching .tgc files as files instead of skipping them. Their contents are not extracted. Without this switch, a matching .tgc is skipped and only its contents are matched on their own. TGC files are always read like folders, also nested ones.
 
 ### -Force
 Overwrites existing files instead of skipping them.
@@ -49,6 +49,6 @@ Doesn't update the lists of supported ROMs from GitHub, only uses the last downl
 ## SYNTAX
 ```
 .\GCIE-PS.ps1 [-FileIn] <String> [-NoPause] [-NoUpdate] [-Force] [-Destination <String>]
-.\GCIE-PS.ps1 [-FileIn] <String> [-ListFiles] <String> [-TGCAsFolder] [-Force] [-Destination <String>]
-.\GCIE-PS.ps1 [-FileIn] <String> [-Extract] <String> [-NoPause] [-NoUpdate] [-TGCAsFolder] [-Force] [-Destination <String>]
+.\GCIE-PS.ps1 [-FileIn] <String> [-ListFiles] <String> [-Force] [-Destination <String>]
+.\GCIE-PS.ps1 [-FileIn] <String> [-Extract] <String> [-NoPause] [-NoUpdate] [-TGCAsFile] [-Force] [-Destination <String>]
 ```

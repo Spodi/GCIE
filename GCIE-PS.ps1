@@ -64,8 +64,8 @@ param (
     [Parameter(ParameterSetName = 'Default')] [Parameter(ParameterSetName = 'Extract')] [switch] $NoPause,
     # Doesn't update the lists of supported ROMs from GitHub, only uses the last downloaded ones (HMHashes.json), no matter how old they are.
     [Parameter(ParameterSetName = 'Default')] [Parameter(ParameterSetName = 'Extract')] [switch] $NoUpdate,
-    # Off (default): a .tgc is treated like any other file, its file system is not read. On: a .tgc is treated like a folder and its file system is read recursively. On extraction a folder with the contents is created instead of the .tgc file. (The automatic ROM extraction always reads .tgc files, because the ROMs are stored in them.)
-    [Parameter(ParameterSetName = 'Extract')] [Parameter(ParameterSetName = 'List')] [switch] $TGCAsFolder,
+    # Extracts matching .tgc files as files instead of skipping them. Their contents are not extracted. Without this switch, a matching .tgc is skipped and only its contents are matched on their own. TGC files are always read like folders, also nested ones.
+    [Parameter(ParameterSetName = 'Extract')] [switch] $TGCAsFile,
     # Overwrites existing files instead of skipping them.
     [switch] $Force,
     # Folder for the extracted files and file lists. Default: the current folder. It is created if it doesn't exist.
@@ -187,8 +187,20 @@ begin {
         return $leaf
     }
 
+    # Returns the outermost .tgc around an entry that matches -Extract itself, or $null. With -TGCAsFile it is extracted as a file.
+    function Get-MatchingTGC {
+        param($Entry)
+        $outermost = $null
+        $parent = $Entry.GetParentFile()
+        while ($parent) {
+            if ($parent.FullName -match $Extract) { $outermost = $parent }
+            $parent = $parent.GetParentFile()
+        }
+        return $outermost
+    }
+
     # Returns the first part of $Directory below $Root that exists as a file instead of a folder, or $null.
-    # Example: a .tgc was extracted as a file before and is now extracted as a folder (-TGCAsFolder).
+    # Example: a .tgc was extracted as a file before and is now extracted as a folder (without -TGCAsFile).
     function Get-BlockingFile {
         param([string]$Root, [string]$Directory)
         # Fast path: the folder already exists (true for almost every file after the first one in a folder)
@@ -288,13 +300,12 @@ process {
         # The image is opened only once. The stream is handed to everything that needs it and closed at the end.
         try {
             $Stream = [System.IO.File]::Open($FileIn, 'Open', 'Read', 'Read')
-            # The automatic mode (no -Extract/-ListFiles) always needs the .tgc contents, the ROMs are inside of them.
-            $readTGC = [bool]($TGCAsFolder -or !($Extract -or $ListFiles))
             # The format is detected by the content, the file extension doesn't matter.
             $format = [GC.ImageFile]::GetFormat($Stream)
             switch ($format) {
-                'GCM' { $Image = [GC.Disc]::new($Stream, $readTGC) }
-                'TGC' { $Image = [GC.TGC]::new($Stream, $readTGC) }
+                # .tgc files are always read, also nested ones: each one is an entry of its own and a folder with contents.
+                'GCM' { $Image = [GC.Disc]::new($Stream, $true) }
+                'TGC' { $Image = [GC.TGC]::new($Stream, $true) }
                 'Unknown' { throw 'This is neither a GameCube disc image (iso / gcm) nor a TGC file.' }
                 default { throw "$format images are not supported. Please convert the image to ISO with Dolphin first." }
             }
@@ -378,11 +389,28 @@ process {
                 $fatalError = $true
                 return
             }
-            # With -TGCAsFolder a successfully read .tgc is a folder: it is not written as a file, only its contents are.
-            $skipped = @($selected | Where-Object { $_ -is [TGC] })
-            $selected = @($selected | Where-Object { $_ -isnot [TGC] })
-            foreach ($tgc in $skipped) {
-                Write-Host "`"$($tgc.FullName)`" is treated as a folder (-TGCAsFolder), so it is not extracted as a file. Its contents are matched on their own."
+            $skipped = @()
+            if ($TGCAsFile) {
+                # A matching .tgc is extracted as a file. Its contents (at any depth) are not extracted, otherwise the file and
+                # a folder with the same name would be written in the same run.
+                $inside = @{}    # skipped files by the full name of the .tgc that is extracted instead
+                $selected = @(foreach ($entry in $selected) {
+                        $tgc = Get-MatchingTGC $entry
+                        if ($tgc) { $inside[$tgc.FullName] += @($entry) }
+                        else { $entry }
+                    })
+                foreach ($name in ($inside.Keys | Sort-Object)) {
+                    Write-Host "`"$name`" is extracted as a file (-TGCAsFile). Matching files inside of it that are not extracted: $($inside[$name].Count). Run without -TGCAsFile to extract them."
+                    foreach ($entry in $inside[$name]) { Write-Verbose "Not extracted: `"$($entry.FullName)`"" }
+                }
+            }
+            else {
+                # A successfully read .tgc is a folder: it is not written as a file, only its contents are.
+                $skipped = @($selected | Where-Object { $_ -is [TGC] })
+                $selected = @($selected | Where-Object { $_ -isnot [TGC] })
+                foreach ($tgc in $skipped) {
+                    Write-Host "`"$($tgc.FullName)`" is read as a folder, so it is not extracted as a file. Its contents are matched on their own. Use -TGCAsFile to extract the .tgc itself."
+                }
             }
             if ($selected) {
                 $HashCheck = Start-HashCheck $selected
