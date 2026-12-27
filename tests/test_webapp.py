@@ -168,7 +168,7 @@ def test(browser, url, images, work):
     check(name == 'test.zip' and sorted(files) == ['opening.bnr', 'tgc/Nested.TGC', 'tgc/broken.tgc', 'tgc/zelda.tgc', 'zelda2e.z64',
                                                    '\u30d5\u30a1\u30a4\u30eb/\u65e5\u672c\u8a9e.txt'], 'ZIP: whole image', (name, list(files)))
     check(files.get('zelda2e.z64') == rom and all(data in image for data in files.values()), 'ZIP: files without changes')
-    check(files.get('tgc/zelda.tgc', b'')[:4] == b'\xae\x0f\x38\xa2' and page.is_visible('#zip-hint'), 'ZIP: TGC as a file, with a hint')
+    check(files.get('tgc/zelda.tgc', b'')[:4] == b'\xae\x0f\x38\xa2' and page.is_visible('#container-hint'), 'ZIP: TGC as a file, with a hint')
     name, files = app.save_zip(page.locator('#list tr', has_text='\u30d5\u30a1\u30a4\u30eb').locator('.small'))
     check(name == '\u30d5\u30a1\u30a4\u30eb.zip' and list(files) == ['\u65e5\u672c\u8a9e.txt'], 'ZIP: folder from the list', (name, list(files)))
     app.click_folder('tgc')
@@ -176,7 +176,7 @@ def test(browser, url, images, work):
     name, files = app.save_zip(page.locator('#zip-folder'))
     check(name == 'Nested.zip' and sorted(files) == ['deep.tgc', 'x.txt'] and files['x.txt'] == b'hello', 'ZIP: content of a TGC', (name, list(files)))
     app.open(images / 'names.gcm')
-    check(not page.is_visible('#zip-hint'), 'ZIP: no hint without a TGC')
+    check(not page.is_visible('#container-hint'), 'ZIP: no hint without a TGC')
     _, files = app.save_zip(page.locator('#zip-folder'))
     check(files == {'empty/': b'', 'Same.bin': b'first', 'same (2).bin': b'second', 'what_.txt': b'question', 'nothing.bin': b''},
           'ZIP: names that are not possible on Windows', files)
@@ -189,9 +189,10 @@ def test(browser, url, images, work):
     app.open(images / 'archives.gcm')
     check(app.names() == ['arc', 'outer.arc'], 'Archive: folders first', app.names())
     app.click_folder('arc')
+    check(page.is_visible('#container-hint') and not page.is_visible('#search-hint'), 'Archive: hint that it can be opened')
     check(page.locator('#tree li').count() == 2, 'Archive: not in the tree before it was opened')
     page.fill('#search', '*.txt')
-    check(app.names() == [], 'Archive: content not searched before it was opened', app.names())
+    check(app.names() == [] and page.is_visible('#search-hint') and not page.is_visible('#container-hint'), 'Archive: content not searched before it was opened, with a hint', app.names())
     page.fill('#search', '')
     for archive in ('plain.arc', 'packed.SZS', 'old.szp'):
         app.click_folder(archive)

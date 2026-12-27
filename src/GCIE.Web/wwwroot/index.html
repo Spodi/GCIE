@@ -40,6 +40,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .small { padding: .2rem .8rem; font-size: .875rem; }
 .link { text-align: left; }
 .link:hover { text-decoration: underline; }
+.entry .link:not(.path) { color: var(--accent); }
 [hidden] { display: none !important; }
 .hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -89,7 +90,7 @@ tbody tr:hover { background: var(--hover); }
 .action button { width: 100%; }
 button:disabled { opacity: .5; cursor: default; }
 #zip-folder { min-height: 44px; }
-#zip-hint { font-size: .875rem; }
+#container-hint, #search-hint { font-size: .875rem; }
 #zip { font-size: .875rem; min-height: 1.3rem; font-variant-numeric: tabular-nums; }
 #zip-cancel { color: var(--accent); margin-left: .5rem; }
 #more { margin: .75rem 1rem 1rem; }
@@ -155,7 +156,8 @@ a { color: var(--accent); }
         </div>
       </div>
       <p id="count" class="dim" role="status"></p>
-      <p id="zip-hint" class="dim" hidden>A ZIP contains TGC images and archives as files. To save the content of one, open it first.</p>
+      <p id="container-hint" class="dim" hidden>Click a TGC image or archive to see and save its content.<br>Saving one directly or as part of a ZIP does not unpack it.</p>
+      <p id="search-hint" class="dim" hidden>Archives are only searched after you have opened them once.</p>
       <p id="zip"><span id="zip-text" role="status"></span> <button id="zip-cancel" class="link" hidden>Cancel</button></p>
     </div>
   </section>

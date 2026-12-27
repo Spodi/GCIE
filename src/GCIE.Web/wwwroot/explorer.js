@@ -261,7 +261,9 @@ function render(limit = maxRows) {
     }
 
     $('zip-folder').hidden = !!matches || selected.children.length === 0;
-    $('zip-hint').hidden = !!matches || !containsContainer(selected);
+    $('container-hint').hidden = !!matches || !containsContainer(selected);
+    // Archives that are not in the list matter, too: their content could be missing in the results
+    $('search-hint').hidden = !matches || !all.some(n => n.kind === 'A' && !n.children && !n.broken);
     $('list').replaceChildren(...nodes.slice(0, limit).map(n => listRow(n, !!matches)));
     $('more').hidden = nodes.length <= limit;
     $('more').textContent = `Show all ${nodes.length} entries`;
