@@ -190,14 +190,14 @@ Every change is built by GitHub Actions, and the archives are tested on Windows,
 ## PowerShell version
 GCIE was originally developed as a PowerShell script (GCIE-PS), which remains available in the following branches:
 - **powershell_2025**: the PowerShell script up to release 25.04.04. This version is no longer developed.
-- **beta_2026**: the revised PowerShell script on which this C# version is based. This version receives bug fixes and minor improvements only.
+- **powershell_2026**: the revised PowerShell script on which this C# version is based. This version receives bug fixes and minor improvements only.
 
 The first working C# port, based on an earlier version of the script, was created by xoascf (Amaro): https://github.com/xoascf/GCIE
 
 ## AI disclosure
 - **powershell_2025** and older branches: written by Spodi without the use of AI.
-- **beta_2026**: based on powershell_2025, revised and extended with the assistance of AI (Claude).
-- **C# version** (this branch): developed with AI (Claude) as a port of beta_2026. Design decisions, review and testing by Spodi.
+- **powershell_2026**: based on powershell_2025, revised and extended with the assistance of AI (Claude).
+- **C# version** (this branch): developed with AI (Claude) as a port of powershell_2026. Design decisions, review and testing by Spodi.
 
 For code created without any AI involvement, use the branch powershell_2025.
 
