@@ -29,7 +29,7 @@ The library also contains the cmdlets of the PowerShell module. They reference `
 ## Namespaces
 | Namespace | Content |
 |---|---|
-| `GC` | GameCube images: `Disc`, `TGC`, `DiscHeader`, `TGCHeader`, the file system entries (`FSEntry`, `FileEntry`, `DirectoryEntry`), `ImageFile`, `KnownRoms` and `FileExporter` |
+| `GC` | GameCube images: `Disc`, `TGC`, `DiscHeader`, `TGCHeader`, the file system entries (`FSEntry`, `FileEntry`, `DirectoryEntry`), `ImageFile`, `KnownRoms` and `FileExporter`, RARC archives (`RARC`, `RARCEntry`) and their compression (`Yaz0`, `Yay0`) |
 | `N64` | N64 ROMs: `RomHeader` and `RomByteOrder` |
 | `GCIE` | Verification of N64 ROMs (`HashList`, `SupportedRoms`, `RomCheckResult`), the interface `ILog` and helper classes such as `AppPaths` |
 

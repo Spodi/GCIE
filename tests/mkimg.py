@@ -1,5 +1,5 @@
 """Builds small synthetic GameCube test images (GCM with embedded TGCs, a GCM with ROMs in every byte order, a GCM with
-names that point outside of the output folder, a GCM with names that are not possible on Windows, and a standalone TGC).
+names that point outside of the output folder, a GCM with names that are not possible on Windows, and a standalone TGC) and a RARC archive, plain and compressed with Yaz0 and Yay0.
 
 Usage: python3 -I mkimg.py <outdir>
 
@@ -118,6 +118,109 @@ def gcm(tree, code=b'GZLP', name='TEST DISC'):
     return bytes(img)
 
 
+def matches(data):
+    """The steps of Yaz0 and Yay0 with the longest match for every position: (byte, None) or (length, distance)."""
+    pos = 0
+    while pos < len(data):
+        length, distance = 0, 0
+        for start in range(max(0, pos - 0x1000), pos):
+            n = 0
+            while n < 0x111 and pos + n < len(data) and data[start + n] == data[pos + n]:
+                n += 1
+            if n > length:
+                length, distance = n, pos - start - 1
+        if length < 3:
+            yield data[pos], None
+            pos += 1
+        else:
+            yield length, distance
+            pos += length
+
+
+def compress(data, sorted_parts):
+    """Yay0 stores codes, copies and single bytes in three parts, Yaz0 mixes them: every code is followed by its 8 steps."""
+    codes, copies, single, mixed = bytearray(), bytearray(), bytearray(), bytearray()
+    steps = list(matches(data))
+    for i in range(0, len(steps), 8):
+        code = sum(0x80 >> bit for bit, (_, distance) in enumerate(steps[i:i + 8]) if distance is None)
+        codes.append(code)
+        mixed.append(code)
+        for value, distance in steps[i:i + 8]:
+            if distance is None:
+                pair, extra = b'', bytes([value])
+            elif value < 0x12:
+                pair, extra = struct.pack('>H', (value - 2) << 12 | distance), b''
+            else:
+                pair, extra = struct.pack('>H', distance), bytes([value - 0x12])
+            copies += pair
+            single += extra
+            mixed += pair + extra
+    if not sorted_parts:
+        return b'Yaz0' + struct.pack('>I', len(data)) + bytes(8) + mixed
+    codes += bytes(-len(codes) % 4)
+    start = 16 + len(codes)
+    return b'Yay0' + struct.pack('>III', len(data), start, start + len(copies)) + codes + copies + single
+
+
+def yaz0(data):
+    return compress(data, False)
+
+
+def yay0(data):
+    return compress(data, True)
+
+
+def rarc(tree, root='archive'):
+    """tree: list of (name, children|bytes), like for the images."""
+    names = bytearray(b'.\0..\0')
+    nodes = []
+    entries = []
+    data = bytearray()
+
+    def add_name(n):
+        off = len(names)
+        names.extend(n.encode('shift_jis') + b'\0')
+        return off
+
+    def name_hash(n):
+        h = 0
+        for c in n.encode('shift_jis'):
+            h = (h * 3 + c) & 0xFFFF
+        return h
+
+    def add_folder(name, items, parent):
+        index = len(nodes)
+        nodes.append(None)
+        first = len(entries)
+        entries.extend([None] * (len(items) + 2))
+        nodes[index] = struct.pack('>4sIHHI', b'ROOT' if parent < 0 else name.upper().encode('shift_jis')[:4].ljust(4),
+                                   add_name(name), name_hash(name), len(items) + 2, first)
+        for i, (n, val) in enumerate(items):
+            if isinstance(val, list):
+                entry = (0xFFFF, name_hash(n), 0x02 << 24 | add_name(n), add_folder(n, val, index), 0x10, 0)
+            else:
+                flags = {b'Yaz0': 0x95, b'Yay0': 0x15}.get(val[:4], 0x11)
+                entry = (first + i, name_hash(n), flags << 24 | add_name(n), len(data), len(val), 0)
+                data.extend(val + bytes(-len(val) % 32))
+            entries[first + i] = struct.pack('>HHIIII', *entry)
+        for i, (n, off, target) in enumerate([('.', 0, index), ('..', 2, parent & 0xFFFFFFFF)]):
+            entries[first + len(items) + i] = struct.pack('>HHIIII', 0xFFFF, name_hash(n), 0x02 << 24 | off, target, 0x10, 0)
+        return index
+
+    add_folder(root, tree, -1)
+    node_table = b''.join(nodes)
+    node_table += bytes(-len(node_table) % 32)
+    entry_table = b''.join(entries)
+    entry_table += bytes(-len(entry_table) % 32)
+    name_table = bytes(names) + bytes(-len(names) % 32)
+    entries_offset = 0x20 + len(node_table)
+    names_offset = entries_offset + len(entry_table)
+    data_offset = names_offset + len(name_table)
+    head = struct.pack('>4sIIIIIII', b'RARC', 0x20 + data_offset + len(data), 0x20, data_offset, len(data), len(data), 0, 0)
+    head += struct.pack('>IIIIIIHBBI', len(nodes), 0x20, len(entries), entries_offset, len(name_table), names_offset, len(entries), 1, 0, 0)
+    return head + node_table + entry_table + name_table + bytes(data)
+
+
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
 inner = [('zlp_f.n64', rom('THE LEGEND OF ZELDA', 'NZLP')), ('sub', [('a.bin', os.urandom(300))])]
@@ -166,4 +269,18 @@ with open(os.path.join(out, 'names.gcm'), 'wb') as f:
     f.write(gcm(names_tree, name='NAMES TEST'))
 with open(os.path.join(out, 'standalone.tgc'), 'wb') as f:
     f.write(tgc(inner))
+# Long repetitions, one of them overlapping itself, and data that can't be compressed. A file compressed on its own.
+text = b'Text that is repeated. ' * 20 + b'\0' * 1000 + b'end'
+archive = rarc([
+    ('text.txt', text),
+    ('sub', [('deeper', [('\u65e5\u672c\u8a9e.bin', os.urandom(500))]), ('packed.bin', yaz0(text))]),
+    ('empty', []),
+    ('nothing.bin', b''),
+])
+with open(os.path.join(out, 'plain.arc'), 'wb') as f:
+    f.write(archive)
+with open(os.path.join(out, 'packed.szs'), 'wb') as f:
+    f.write(yaz0(archive))
+with open(os.path.join(out, 'packed.szp'), 'wb') as f:
+    f.write(yay0(archive))
 print('ok')

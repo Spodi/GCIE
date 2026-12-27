@@ -110,6 +110,39 @@ try {
         Assert ($help.Synopsis -notmatch '^\s*\S+\s+\[' -and $help.Synopsis.Length -gt 10 -and $exampleCount -ge 1) "Get-Help $($command): synopsis and $exampleCount example(s)"
     }
 
+    # --- RARC archives, Yaz0 and Yay0 (only in the library so far, not used by the cmdlets) ---
+    $plain = New-Object GC.RARC (Join-Path $ImageFolder 'plain.arc')
+    $packed = New-Object GC.RARC (Join-Path $ImageFolder 'packed.szs')
+    $names = '/text.txt,/sub/,/sub/deeper/,/sub/deeper/' + [string][char]0x65E5 + [char]0x672C + [char]0x8A9E + '.bin,/sub/packed.bin,/empty/,/nothing.bin'
+    Assert (($plain.Entries.FullName -join ',') -ceq $names -and $plain.RootName -eq 'archive' -and $plain.Entries[3].ParentIndex -eq 2) "RARC: files and folders"
+    $packedOld = New-Object GC.RARC (Join-Path $ImageFolder 'packed.szp')
+    $text = 'Text that is repeated. ' * 20 + [string][char]0 * 1000 + 'end'
+    foreach ($case in @{ Name = 'not compressed'; Archive = $plain }, @{ Name = 'Yaz0'; Archive = $packed }, @{ Name = 'Yay0'; Archive = $packedOld }) {
+        $entries = $case.Archive.Entries
+        Assert (($entries.FullName -join ',') -ceq $names -and [System.Text.Encoding]::ASCII.GetString($entries[0].GetData()) -ceq $text -and $entries[6].GetData().Length -eq 0) "RARC: content of the files ($($case.Name))"
+    }
+    Assert (-not $plain.IsCompressed -and $packed.IsCompressed -and $packedOld.IsCompressed) 'RARC: compression recognized'
+    Assert ([System.Text.Encoding]::ASCII.GetString([GC.Yaz0]::Decompress($plain.Entries[4].GetData())) -ceq $text -and "$($plain.Entries[4].Attributes)" -match 'Yaz0') 'RARC: file that is compressed on its own'
+    # Damaged data has to be reported as such, whatever is wrong with it
+    $bytes = [System.IO.File]::ReadAllBytes((Join-Path $ImageFolder 'packed.szs'))
+    $old = [System.IO.File]::ReadAllBytes((Join-Path $ImageFolder 'packed.szp'))
+    $whole = [System.IO.File]::ReadAllBytes((Join-Path $ImageFolder 'plain.arc'))
+    Assert ([GC.RARC]::IsRARC($whole) -and [GC.RARC]::IsRARC($bytes) -and [GC.RARC]::IsRARC($old) -and -not [GC.RARC]::IsRARC([byte[]](1..100))) 'RARC: archives recognized by their content'
+    $loop = $whole.Clone()
+    for ($i = 0; $i -lt $loop.Length - 20; $i += 4) {
+        # The entry of the folder "sub" (the first one with the attribute 2) points to the top folder instead
+        if ($loop[$i] -eq 0xFF -and $loop[$i + 1] -eq 0xFF -and $loop[$i + 4] -eq 2) { $loop[$i + 11] = 0; break }
+    }
+    $size = $bytes.Clone()
+    $size[4] = 0xFF
+    foreach ($case in @{ Name = 'truncated Yaz0'; Data = $bytes[0..200] }, @{ Name = 'truncated Yay0'; Data = $old[0..($old.Length - 20)] },
+        @{ Name = 'wrong size of Yaz0'; Data = $size },
+        @{ Name = 'truncated RARC'; Data = $whole[0..100] }, @{ Name = 'folder that contains itself'; Data = $loop }, @{ Name = 'no RARC'; Data = [byte[]](1..100) }) {
+        $caught = $null
+        try { [void](New-Object GC.RARC (, [byte[]]$case.Data)) } catch { $caught = $_.Exception.GetBaseException() }
+        Assert ($caught -is [System.IO.IOException] -or $caught -is [System.IO.InvalidDataException]) "RARC: $($case.Name) is reported ($($caught.Message))"
+    }
+
     # --- Json (own reader and writer, no .NET package) ---
     # Only ASCII and \u escapes: a quote, backslash, line break, control character, umlaut, kanji and an emoji (surrogate pair)
     $json = '{"text":"\"\\\/\n\u0001\u00E4\u65E5\uD83D\uDE00","n":[0,-12,9223372036854775807,1.5,-2.5e-3],"b":[true,false,null],"e":[{},[],""]}'
