@@ -97,7 +97,12 @@ begin {
     # Own runspace: validateHMHash.ps1 loads N64.psm1 itself. In Windows PowerShell 5.1 loading it again in this session (where
     # GC.psm1 and N64.psm1 are already loaded) made every call to the N64 classes fail with a NullReferenceException.
     # A new runspace starts in the working directory of the process, not in the current PowerShell location: only pass absolute paths.
+    # Only started if at least one of the entries to extract is a ROM. Otherwise there is nothing to check and no reason to ask GitHub.
     function Start-HashCheck {
+        param($Entries)
+        if (!(Test-Path -LiteralPath $HashScript -PathType Leaf)) { return }
+        # .n64 is renamed to .z64 on extraction
+        if (!($Entries | Where-Object { [System.IO.Path]::GetExtension($_.Name) -in '.n64', '.z64' })) { return }
         $instance = [powershell]::Create()
         [void]$instance.AddCommand($HashScript).AddParameter('NoPause')
         if ($VerbosePreference -ne 'SilentlyContinue') { [void]$instance.AddParameter('Verbose') }
@@ -330,11 +335,6 @@ process {
             }
         }
 
-        # Updates the lists of supported ROMs and checks the extracted ROMs in the background while the files are extracted.
-        if (!$ListFiles -and (Test-Path -LiteralPath $HashScript -PathType Leaf)) {
-            $HashCheck = Start-HashCheck
-        }
-
         if ($ListFiles) {
             if ($ListFiles -eq 'Object') {
                 # Unsorted, in the order of the file system (FST): every entry goes down the pipeline on its own
@@ -384,6 +384,7 @@ process {
                 Write-Host "`"$($tgc.FullName)`" is treated as a folder (-TGCAsFolder), so it is not extracted as a file. Its contents are matched on their own."
             }
             if ($selected) {
+                $HashCheck = Start-HashCheck $selected
                 foreach ($entry in $selected) {
                     Add-ExtractedFile (Export-Entry $entry (Get-OutputRelativePath $entry) $OutDir $Stream)
                 }
@@ -398,14 +399,14 @@ process {
         }
 
         else {
-            $found = $false
-            foreach ($entry in $list) {
-                if ($knownRoms.ContainsKey($entry.Name)) {
-                    $found = $true
+            $selected = @($list | Where-Object { $knownRoms.ContainsKey($_.Name) })
+            if ($selected) {
+                $HashCheck = Start-HashCheck $selected
+                foreach ($entry in $selected) {
                     Add-ExtractedFile (Export-Entry $entry $knownRoms[$entry.Name] $OutDir $Stream)
                 }
             }
-            if (!$found) {
+            else {
                 Write-Error "Could not find any supported OoT, MQ or MM ROM."
                 $fatalError = $true
             }
@@ -440,7 +441,7 @@ process {
                 }
             }
             else {
-                # No ROM was passed on (none found, none extracted or an error before): nothing to check, so don't wait
+                # No ROM was passed on (none could be extracted or an error before): nothing to check, so don't wait
                 # for the update. Completing the empty input instead could make the check fail with a missing FileIn,
                 # if it hasn't bound its parameters yet.
                 $HashCheck.Instance.Stop()
