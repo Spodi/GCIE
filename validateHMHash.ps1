@@ -113,7 +113,12 @@ Begin {
         $rates = [GitHub_RateLimits]::new()
 
         if (Test-Path -LiteralPath $RateLimitFile -PathType Leaf) {
-            [GitHub_RateLimits]$rates = Get-Content -LiteralPath $RateLimitFile -Encoding UTF8 | ConvertFrom-Json
+            # An empty or damaged file must not block every future update: start over with the defaults, the file is written again below.
+            try {
+                $savedRates = Get-Content -LiteralPath $RateLimitFile -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+                if ($savedRates) { $rates = [GitHub_RateLimits]$savedRates }
+            }
+            catch { Write-Verbose "Could not read `"$RateLimitFile`", starting over: $(Get-InnerMessage $_)" }
         }
         else {
             Write-TextFile $RateLimitFile ($rates | Select-Object * -ExcludeProperty 'next' | ConvertTo-Json)
