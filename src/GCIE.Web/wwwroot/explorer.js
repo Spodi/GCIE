@@ -4,37 +4,82 @@ import { createZip, safeName } from './zip.js';
 
 const maxRows = 500;
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
-const kinds = { D: 'Folder', T: 'TGC image', F: 'File' };
+const kinds = { D: 'Folder', T: 'TGC image', A: 'Archive', F: 'File' };
 
-let image = null;   // the file the user picked
 let root = null;
 let all = [];
 let selected = null;
 let sort = { key: 'name', down: false };
 let onNavigate = () => {};
+let readArchive = null;
+let steps = 0;      // counts every change of the list, to notice them while an archive is loading
 let zip = null;     // the ZIP that is being created
 
-/** Shows the entries of an image. navigate is called when the user opens a folder. */
-export function open(file, name, entries, navigate) {
+/**
+ * Shows the entries of an image. navigate is called when the user opens a folder. readArchive gets the blob of an archive and
+ * returns a promise of { entries, data: blob of the decompressed archive, or null if it was not compressed }.
+ */
+export function open(file, name, entries, navigate, readArchiveCallback) {
     cancelZip();
-    image = file;
     onNavigate = navigate;
+    readArchive = readArchiveCallback;
     root = { id: -1, kind: 'D', name, parent: null, children: [], open: true };
     all = [];
-    for (const [parent, kind, entryName, size, offset, target, error] of entries) {
-        const node = {
-            id: all.length, kind, name: entryName, size, offset, target, error,
-            parent: parent < 0 ? root : all[parent], children: kind === 'F' ? null : []
-        };
-        // Offset and size come from the image. An empty file has no data, so its offset doesn't matter.
-        node.broken = kind !== 'D' && size > 0 && offset + size > file.size;
-        node.parent.children.push(node);
-        all.push(node);
-    }
+    addEntries(entries, root, file);
     sort = { key: 'name', down: false };
     $('search').value = '';
     $('tree').replaceChildren(treeItem(root, 1));
     show(root);
+}
+
+/** Adds entries below a node. source is the blob that contains their data: the image or a decompressed archive. */
+function addEntries(entries, top, source) {
+    const first = all.length;
+    for (const [parent, kind, name, size, offset, target, error] of entries) {
+        const node = {
+            id: all.length, kind, name, size, offset, target, source,
+            error: error && `Not readable as TGC: ${error.split('\n')[0]}`,
+            parent: parent < 0 ? top : all[first + parent], children: kind === 'D' || kind === 'T' ? [] : null
+        };
+        // Offset and size come from the image. An empty file has no data, so its offset doesn't matter.
+        node.broken = kind !== 'D' && size > 0 && offset + size > source.size;
+        node.parent.children.push(node);
+        all.push(node);
+    }
+}
+
+const dataOf = node => node.source.slice(node.offset, node.offset + node.size);
+
+/** Reads an archive when it is opened for the first time and shows it, unless the user went somewhere else meanwhile. */
+async function openArchive(node) {
+    if (!node.children) {
+        if (node.loading) return;
+        node.loading = true;
+        const step = steps;
+        const images = root;
+        $('count').textContent = `Opening ${node.name} …`;
+        let archive;
+        try {
+            archive = await readArchive(dataOf(node));
+        } catch (error) {
+            // Only a file after all. It can still be saved.
+            node.kind = 'F';
+            node.error = `Could not be opened: ${error.message}`;
+        }
+        node.loading = false;
+        if (images !== root) return; // another image was opened
+        if (archive) {
+            node.children = [];
+            addEntries(archive.entries, node, archive.data ?? dataOf(node));
+            refreshTree(node.parent);
+        }
+        if (!archive || step !== steps) {
+            render();
+            return;
+        }
+    }
+    expand(node, true);
+    select(node);
 }
 
 /** Opens a folder by its id, without calling navigate. */
@@ -81,6 +126,7 @@ function treeItem(node, level) {
     item.tabIndex = -1;
     item.node = node;
     node.item = item;
+    node.group = null;
     const row = element('div', 'node');
     row.style.setProperty('--level', level - 1);
     const arrow = element('span', 'arrow');
@@ -92,6 +138,18 @@ function treeItem(node, level) {
         if (node.open) expand(node, true);
     }
     return item;
+}
+
+/** Creates the items below a folder again. An archive only appears in the tree after it was opened: there can be hundreds. */
+function refreshTree(node) {
+    node.folders = null;
+    const old = node.item;
+    if (!old) return; // not created yet
+    const { scrollTop } = $('tree');
+    old.replaceWith(treeItem(node, Number(old.getAttribute('aria-level'))));
+    selected.item.setAttribute('aria-selected', 'true');
+    selected.item.tabIndex = 0;
+    $('tree').scrollTop = scrollTop;
 }
 
 function expand(node, open) {
@@ -176,17 +234,17 @@ function matcher(text) {
     return n => n.name.toLowerCase().includes(text);
 }
 
-const order = { D: 0, T: 1, F: 2 };
 function sorted(nodes) {
     const direction = sort.down ? -1 : 1;
     return [...nodes].sort((a, b) => {
-        if ((a.kind === 'D') !== (b.kind === 'D')) return order[a.kind] - order[b.kind]; // folders always first
+        if ((a.kind === 'D') !== (b.kind === 'D')) return a.kind === 'D' ? -1 : 1; // folders always first
         const difference = sort.key === 'size' ? (a.size ?? 0) - (b.size ?? 0) : 0;
         return (difference || collator.compare(a.name, b.name)) * direction;
     });
 }
 
 function render(limit = maxRows) {
+    steps++;
     const matches = matcher($('search').value);
     const nodes = sorted(matches ? all.filter(matches) : selected.children);
 
@@ -203,7 +261,7 @@ function render(limit = maxRows) {
     }
 
     $('zip-folder').hidden = !!matches || selected.children.length === 0;
-    $('zip-hint').hidden = !!matches || !containsTgc(selected);
+    $('zip-hint').hidden = !!matches || !containsContainer(selected);
     $('list').replaceChildren(...nodes.slice(0, limit).map(n => listRow(n, !!matches)));
     $('more').hidden = nodes.length <= limit;
     $('more').textContent = `Show all ${nodes.length} entries`;
@@ -221,8 +279,9 @@ function listRow(node, withPath) {
     const name = element('td', 'name-cell');
     const box = element('div', 'entry');
     const text = element('div', 'text');
-    const label = node.children ? element('button', 'link', node.name) : element('span', '', node.name);
-    if (node.children) label.onclick = () => { expand(node, true); select(node); };
+    const canOpen = node.children || (node.kind === 'A' && !node.broken);
+    const label = element(canOpen ? 'button' : 'span', canOpen ? 'link' : '', node.name);
+    if (canOpen) label.onclick = node.kind === 'A' ? () => openArchive(node) : () => { expand(node, true); select(node); };
     text.append(label);
     if (withPath) {
         const path = element('button', 'link path', pathOf(node.parent).slice(1).map(n => n.name).join(' / ') || root.name);
@@ -233,7 +292,7 @@ function listRow(node, withPath) {
     if (node.broken) {
         text.append(element('span', 'note bad', incomplete));
     } else if (node.error) {
-        text.append(element('span', 'note', `Not readable as TGC: ${node.error.split('\n')[0]}`));
+        text.append(element('span', 'note', node.error));
     }
     const symbol = icon(node.kind);
     symbol.setAttribute('aria-label', kinds[node.kind]);
@@ -250,7 +309,7 @@ function listRow(node, withPath) {
         const button = element('button', 'small', 'Save');
         button.setAttribute('aria-label', `Save ${target}`);
         if (node.target) button.title = `Saved as ${target}, matching its byte order`;
-        button.onclick = () => save(image.slice(node.offset, node.offset + node.size), target);
+        button.onclick = () => save(dataOf(node), target);
         action.append(button);
     }
     if (node.kind === 'D' && node.children.length > 0) {
@@ -265,9 +324,9 @@ function listRow(node, withPath) {
 }
 
 // --- Folders as ZIP ---
-const containsTgc = folder => folder.children.some(n => n.kind === 'T' || (n.kind === 'D' && containsTgc(n)));
+const containsContainer = folder => folder.children.some(n => n.kind === 'T' || n.kind === 'A' || (n.kind === 'D' && containsContainer(n)));
 
-/** Everything below a folder or TGC, with paths relative to it. TGCs below it are saved as files, like with their own button. */
+/** Everything below a folder or TGC, with paths relative to it. TGCs and archives below it are saved as files, like with their own button. */
 function collect(folder) {
     const entries = [];
     let skipped = 0;
@@ -284,7 +343,7 @@ function collect(folder) {
             if (child.broken) { skipped++; continue; }
             const path = prefix + unique(safeName(child.target ?? child.name));
             if (child.kind !== 'D') {
-                entries.push({ path, offset: child.offset, size: child.size });
+                entries.push({ path, source: child.source, offset: child.offset, size: child.size });
             } else if (child.children.length > 0) {
                 add(child, `${path}/`);
             } else {
@@ -312,7 +371,7 @@ async function saveZip(folder) {
         return;
     }
     const text = $('zip-text');
-    const run = zip = createZip(image, entries, part => { text.textContent = `Creating ${name} … ${Math.floor(part * 100)} %`; });
+    const run = zip = createZip(entries, part => { text.textContent = `Creating ${name} … ${Math.floor(part * 100)} %`; });
     setZipStatus(`Creating ${name} …`);
     try {
         const blob = await run.result;

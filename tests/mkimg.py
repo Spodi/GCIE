@@ -277,6 +277,13 @@ archive = rarc([
     ('empty', []),
     ('nothing.bin', b''),
 ])
+# Only used by test_webapp.py: archives inside of an image, one in another one, and a file that only has the extension
+archive_tree = [
+    ('arc', [('plain.arc', archive), ('packed.SZS', yaz0(archive)), ('old.szp', yay0(archive)), ('other.arc', b'something else' * 10)]),
+    ('outer.arc', rarc([('inner.szs', yaz0(archive)), ('note.txt', b'outer')])),
+]
+with open(os.path.join(out, 'archives.gcm'), 'wb') as f:
+    f.write(gcm(archive_tree, name='ARCHIVE TEST'))
 with open(os.path.join(out, 'plain.arc'), 'wb') as f:
     f.write(archive)
 with open(os.path.join(out, 'packed.szs'), 'wb') as f:

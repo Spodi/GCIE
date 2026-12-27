@@ -2,7 +2,8 @@
 import { dotnet } from './_framework/dotnet.js';
 
 const reader = new FileReaderSync();
-let file = null;
+let file = null;        // the file (or the part of it) that .NET reads
+let archiveData = null; // see setArchiveData in Program.cs
 
 const { setModuleImports, getAssemblyExports, getConfig, runMain } = await dotnet.create();
 setModuleImports('worker.js', {
@@ -11,6 +12,7 @@ setModuleImports('worker.js', {
         target.set(data);
         return data.byteLength;
     },
+    setArchiveData: view => { archiveData = view.slice(); }, // a copy, the memory belongs to .NET
     fetchText: async uri => {
         const response = await fetch(uri, { signal: AbortSignal.timeout(15000) });
         if (!response.ok) throw new Error(`${response.status} ${response.statusText}`.trim());
@@ -25,6 +27,15 @@ const commands = {
     open(args) {
         file = args.file;
         return JSON.parse(app.Open(file.name, file.size));
+    },
+    // The data of a compressed archive is returned as a blob, so the page can cut the files out of it like out of the image
+    openArchive(args) {
+        file = args.blob;
+        archiveData = null;
+        const entries = JSON.parse(app.OpenArchive(file.size));
+        const data = archiveData && new Blob([archiveData]);
+        archiveData = null;
+        return { entries, data };
     },
     async loadLists(args) {
         return JSON.parse(await app.LoadLists(args.cached));

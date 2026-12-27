@@ -88,7 +88,7 @@ namespace GCIE.Web
 
         /// <summary>
         /// Adds the entries and those of every TGC below it. Every entry is an array to keep the text short, there can be
-        /// thousands: position of the parent in the list (-1 = top level), kind ("D" folder, "T" readable TGC, "F" file), name,
+        /// thousands: position of the parent in the list (-1 = top level), kind (see GetKind and "D" folder, "T" readable TGC), name,
         /// and for files size, offset, name to save it as (or null, see FileExporter.GetTargetPath) and why a .tgc is not
         /// readable (or null).
         /// </summary>
@@ -105,7 +105,7 @@ namespace GCIE.Web
                     string target = FileExporter.GetTargetPath(file, stream, file.Name);
                     list.Add(new List<object>
                     {
-                        entryParent, entry is TGC ? "T" : "F", entry.Name, (long)file.Size, (long)file.FileOffset,
+                        entryParent, entry is TGC ? "T" : GetKind(entry.Name), entry.Name, (long)file.Size, (long)file.FileOffset,
                         target != file.Name ? target : null, file.LoadError,
                     });
                     if (entry is TGC tgc)
@@ -120,6 +120,41 @@ namespace GCIE.Web
                 }
             }
         }
+
+        /// <summary>
+        /// "A" for a file that is probably an archive, going by its name only: it is not read before the user opens it, as an
+        /// image can contain hundreds of them. "F" for every other file.
+        /// </summary>
+        private static string GetKind(string name) => RARC.HasArchiveExtension(name) ? "A" : "F";
+
+        /// <summary>
+        /// Reads a RARC archive. Returns its entries like Open does. Their offsets refer to the data of the archive. If it was
+        /// compressed, the page gets the decompressed data with setArchiveData first.
+        /// </summary>
+        [JSExport]
+        internal static string OpenArchive([JSMarshalAs<JSType.Number>] long size)
+        {
+            RARC archive;
+            using (BrowserFileStream stream = new BrowserFileStream(size))
+            {
+                byte[] data = new byte[size];
+                if (StreamUtil.ReadBlock(stream, data, data.Length) != data.Length)
+                {
+                    throw new EndOfStreamException("Unexpected end of the image.");
+                }
+                archive = new RARC(data);
+            }
+            if (archive.IsCompressed)
+            {
+                SetArchiveData(archive.GetArchiveData());
+            }
+            return Json.Serialize(archive.Entries.Select(e => (object)(e.IsDirectory
+                ? new List<object> { e.ParentIndex, "D", e.Name }
+                : new List<object> { e.ParentIndex, GetKind(e.Name), e.Name, (long)e.Size, e.Offset })).ToList(), false);
+        }
+
+        [JSImport("setArchiveData", "worker.js")]
+        private static partial void SetArchiveData([JSMarshalAs<JSType.MemoryView>] Span<byte> data);
 
         /// <summary>
         /// Loads the lists of supported ROMs, from GitHub if the ones the page kept are older than an hour.

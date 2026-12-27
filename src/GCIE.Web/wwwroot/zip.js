@@ -1,4 +1,4 @@
-// Creates ZIP files without compression. The data stays in the image: the ZIP consists of references to parts of it, and
+// Creates ZIP files without compression. The data stays where it is: the ZIP consists of references to parts of the image, and
 // the browser only reads them when it writes the ZIP to the disk. So even a whole image doesn't have to fit into the memory.
 const maxSize = 0xFFFFFFFF;  // more needs the ZIP64 format
 const maxCount = 0xFFFF;
@@ -10,11 +10,12 @@ export function safeName(name) {
 }
 
 /**
- * Creates a ZIP of parts of a file.
- * entries: { path, offset, size }, an empty folder has a path that ends with "/". Paths have to be unique.
+ * Creates a ZIP of parts of blobs (the image, decompressed archives).
+ * entries: { path, source: blob, offset, size }. An empty folder has a path that ends with "/", no source and the size 0.
+ * Paths have to be unique.
  * Returns { result: promise of the ZIP as a blob, cancel }. After cancel, the promise never ends.
  */
-export function createZip(file, entries, onProgress) {
+export function createZip(entries, onProgress) {
     const total = entries.reduce((sum, e) => sum + e.size, 0);
     const worker = new Worker('./zip-worker.js', { type: 'module' });
     const result = new Promise((resolve, reject) => {
@@ -24,16 +25,18 @@ export function createZip(file, entries, onProgress) {
         if (entries.length > maxCount || total + overhead > maxSize) throw new Error('This is too much for one ZIP file (4 GB or 65535 files).');
         worker.onmessage = e => {
             if (e.data.error) reject(new Error(e.data.error));
-            else if (e.data.crcs) resolve(build(file, entries, names, e.data.crcs));
+            else if (e.data.crcs) resolve(build(entries, names, e.data.crcs));
             else onProgress(e.data.done / total);
         };
         worker.onerror = e => reject(new Error('Could not create the ZIP' + (e.message ? `: ${e.message}` : '.')));
-        worker.postMessage({ file, parts: entries.map(e => [e.offset, e.size]) });
+        const sources = [...new Set(entries.map(e => e.source))];
+        const numbers = new Map(sources.map((source, i) => [source, i]));
+        worker.postMessage({ sources, parts: entries.map(e => [numbers.get(e.source), e.offset, e.size]) });
     }).finally(() => worker.terminate());
     return { result, cancel: () => worker.terminate() };
 }
 
-function build(file, entries, names, crcs) {
+function build(entries, names, crcs) {
     const now = new Date(); // images contain no dates of their files
     const time = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1;
     const date = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
@@ -53,7 +56,7 @@ function build(file, entries, names, crcs) {
     const directory = [];
     let position = 0;
     let directorySize = 0;
-    entries.forEach(({ path, offset, size }, i) => {
+    entries.forEach(({ path, source, offset, size }, i) => {
         const header = new DataView(new ArrayBuffer(30));
         header.setUint32(0, 0x04034B50, true);
         common(header, 4, i);
@@ -64,7 +67,7 @@ function build(file, entries, names, crcs) {
         if (path.endsWith('/')) entry.setUint32(38, 0x10, true); // attribute of folders
         entry.setUint32(42, position, true);
         parts.push(header, names[i]);
-        if (size > 0) parts.push(file.slice(offset, offset + size));
+        if (size > 0) parts.push(source.slice(offset, offset + size));
         directory.push(entry, names[i]);
         position += 30 + names[i].length + size;
         directorySize += 46 + names[i].length;

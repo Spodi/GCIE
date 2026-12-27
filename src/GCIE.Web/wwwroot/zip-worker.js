@@ -1,4 +1,4 @@
-// Calculates the CRC-32 of parts of a file for zip.js, in the background. Ending the worker cancels it.
+// Calculates the CRC-32 of parts of blobs for zip.js, in the background. Ending the worker cancels it.
 const windowSize = 4 * 1024 * 1024;
 
 // Table for 8 bytes at once ("slicing by 8"), several times faster than byte by byte
@@ -22,22 +22,24 @@ function update(crc, data, start, end) {
 }
 
 self.onmessage = async e => {
-    const { file, parts } = e.data; // parts: [offset, size]
+    const { sources, parts } = e.data; // parts: [number of the source, offset, size]
     try {
         const crcs = new Uint32Array(parts.length);
         // In the order of the image, as hard disks are slow at jumping back and forth. Small files share one read.
-        const order = parts.map((_, i) => i).sort((a, b) => parts[a][0] - parts[b][0]);
+        const order = parts.map((_, i) => i).sort((a, b) => parts[a][0] - parts[b][0] || parts[a][1] - parts[b][1]);
         let data = new Uint8Array(0);
         let dataStart = 0;
+        let dataSource = -1;
         let done = 0;
         let reported = 0;
         for (const i of order) {
-            const [offset, size] = parts[i];
+            const [source, offset, size] = parts[i];
             let crc = -1;
             for (let position = offset; position < offset + size;) {
-                if (position < dataStart || position >= dataStart + data.length) {
-                    data = new Uint8Array(await file.slice(position, position + windowSize).arrayBuffer());
+                if (source !== dataSource || position < dataStart || position >= dataStart + data.length) {
+                    data = new Uint8Array(await sources[source].slice(position, position + windowSize).arrayBuffer());
                     dataStart = position;
+                    dataSource = source;
                     if (data.length === 0) throw new Error('Unexpected end of the image.');
                 }
                 const end = Math.min(offset + size, dataStart + data.length);

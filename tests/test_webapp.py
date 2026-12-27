@@ -12,6 +12,7 @@ import hashlib
 import io
 import os
 import pathlib
+import re
 import signal
 import socket
 import subprocess
@@ -93,7 +94,7 @@ class App:
         return self.page.locator('#list tr .text > :first-child').all_text_contents()
 
     def click_folder(self, name):
-        self.page.locator('#list tr .text > button:first-child', has_text=name).click()
+        self.page.locator('#list tr .text > button:first-child', has_text=re.compile(f'^{re.escape(name)}$')).click()
 
     def save(self, button):
         with self.page.expect_download() as download:
@@ -182,6 +183,47 @@ def test(browser, url, images, work):
     app.open(images / 'traversal.gcm')
     _, files = app.save_zip(page.locator('#zip-folder'))
     check(sorted(files) == ['_/TRAVOUT/x.bin', '_/escape.bin', 'ok.bin'], 'ZIP: names can\'t lead out of the folder', list(files))
+
+    # --- Archives (RARC), only read when they are opened ---
+    text = b'Text that is repeated. ' * 20 + bytes(1000) + b'end'
+    app.open(images / 'archives.gcm')
+    check(app.names() == ['arc', 'outer.arc'], 'Archive: folders first', app.names())
+    app.click_folder('arc')
+    check(page.locator('#tree li').count() == 2, 'Archive: not in the tree before it was opened')
+    page.fill('#search', '*.txt')
+    check(app.names() == [], 'Archive: content not searched before it was opened', app.names())
+    page.fill('#search', '')
+    for archive in ('plain.arc', 'packed.SZS', 'old.szp'):
+        app.click_folder(archive)
+        page.wait_for_function("document.querySelectorAll('#crumbs li').length === 3")
+        check(app.path() == f'archives.gcm / arc / {archive}' and app.names() == ['empty', 'sub', 'nothing.bin', 'text.txt'],
+              f'Archive: {archive} opened', (app.path(), app.names()))
+        _, data = app.save(page.locator('#list tr', has_text='text.txt').locator('.small'))
+        check(data == text, f'Archive: file from {archive} saved')
+        name, files = app.save_zip(page.locator('#zip-folder'))
+        check(name == archive.split('.')[0] + '.zip' and files.get('text.txt') == text and len(files) == 5, f'Archive: content of {archive} as ZIP', (name, list(files)))
+        page.click('#crumbs button >> nth=1')
+    check(page.locator('#tree li').count() >= 5 and page.text_content('#tree [aria-selected="true"] > .node').strip() == 'arc',
+          'Archive: in the tree after it was opened')
+    app.click_folder('other.arc')
+    page.wait_for_selector('#list .note')
+    check('Could not be opened: This is not a RARC archive.' in page.text_content('#list tr:has-text("other.arc")')
+          and app.path() == 'archives.gcm / arc', 'Archive: hint if a file only has the extension', page.text_content('#list'))
+    _, files = app.save_zip(page.locator('#zip-folder'))
+    check(sorted(files) == ['old.szp', 'other.arc', 'packed.SZS', 'plain.arc'] and files['packed.SZS'][:4] == b'Yaz0', 'Archive: as a file in the ZIP of its folder', list(files))
+    page.click('#crumbs button >> nth=0')
+    app.click_folder('outer.arc')
+    page.wait_for_function("document.querySelectorAll('#crumbs li').length === 2")
+    app.click_folder('inner.szs')
+    page.wait_for_function("document.querySelectorAll('#crumbs li').length === 3")
+    app.click_folder('sub')
+    check(app.path() == 'archives.gcm / outer.arc / inner.szs / sub', 'Archive: inside of another one', app.path())
+    page.go_back()
+    page.go_back()
+    page.wait_for_function("document.querySelectorAll('#crumbs li').length === 2")
+    check(app.names() == ['inner.szs', 'note.txt'], 'Archive: back button of the browser', app.names())
+    page.fill('#search', '*.txt')
+    check(sorted(app.names()) == ['note.txt'] + ['text.txt'] * 4, 'Archive: content searched after it was opened', app.names())
 
     # --- Other files ---
     app.open(images / 'roms.gcm')

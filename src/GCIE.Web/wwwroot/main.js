@@ -107,7 +107,7 @@ async function openFile(file) {
     $('tab-roms').textContent = `ROMs (${image.Roms.length})`;
     $('result').hidden = false;
     document.body.classList.add('opened');
-    if (!isRom) explorer.open(file, file.name, image.Entries, () => history.pushState(state(), ''));
+    if (!isRom) explorer.open(file, file.name, image.Entries, () => history.pushState(state(), ''), blob => call('openArchive', { blob }));
     // Without a supported ROM the first tab would only say so
     showTab(isRom || image.Roms.length > 0 ? 'roms' : 'explorer');
     history.replaceState(state(), '');

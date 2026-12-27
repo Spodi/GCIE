@@ -116,6 +116,19 @@ namespace GC
         }
 
         /// <summary>
+        /// Whether the file name has one of the usual extensions of RARC archives (.arc, .rarc, .szs, .szp). Other formats use
+        /// them, too, so only the content is certain (IsRARC). But that needs a read for every file, which is slow on hard disks.
+        /// </summary>
+        public static bool HasArchiveExtension(string fileName)
+        {
+            string extension = Path.GetExtension(fileName);
+            return string.Equals(extension, ".arc", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".rarc", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".szs", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".szp", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
         /// Whether a file of an image is a RARC archive, compressed or not. Only reads a few bytes, the file name is not used.
         /// </summary>
         public static bool IsRARC(Stream stream, FileEntry entry)
@@ -199,6 +212,12 @@ namespace GC
                 throw new EndOfStreamException("Unexpected end of image while reading \"" + name + "\".");
             }
             return result;
+        }
+
+        /// <summary>The whole archive after decompressing it (not a copy). RARCEntry.Offset refers to this data.</summary>
+        public byte[] GetArchiveData()
+        {
+            return data;
         }
 
         internal byte[] GetData(RARCEntry entry)

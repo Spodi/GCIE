@@ -173,7 +173,7 @@ The archives are written to `dist/`. `tests/Test-Build.ps1` tests an archive on 
 ```
 The version is taken from `src/Directory.Build.props` and can be overridden with `-Version` (for example `./build.ps1 -Version 26.12.15`).
 
-`src/GCIE.Web` contains a web app that runs in the browser and is still in development. It finds, verifies and saves the ROMs of an image and shows all its files, which can be saved individually or as a ZIP of a whole folder. The image is only read locally and never uploaded. It is not part of `build.ps1` and the releases yet. To build it and start it on the local computer:
+`src/GCIE.Web` contains a web app that runs in the browser and is still in development. It finds, verifies and saves the ROMs of an image and shows all its files, including those in TGC images and RARC archives. They can be saved individually or as a ZIP of a whole folder. The image is only read locally and never uploaded. It is not part of `build.ps1` and the releases yet. To build it and start it on the local computer:
 ```
 dotnet publish src/GCIE.Web -c Release -o dist/web
 ./src/GCIE.Web/Start-WebApp.ps1
