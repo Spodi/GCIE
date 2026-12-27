@@ -20,6 +20,11 @@ Exit codes:
 - 1: fatal error, nothing could be written (no file and no file list). This includes "nothing found to extract".
 - 2: an error occurred, but the script went on and wrote at least one file (e.g. one file could not be extracted or a ROM could not be checked).
 
+## DOWNLOAD
+[Download this branch as a ZIP file](https://github.com/Spodi/GCIE/archive/refs/heads/powershell_2026.zip) and extract it completely, as the script needs the other files in the folder. There are no separate releases of this version.
+
+The actively developed C# version is available on the [releases page](https://github.com/Spodi/GCIE/releases) and as a [web app](https://spodi.github.io/GCIE/).
+
 ## PARAMETER
 ### -FileIn <String\>
 **[MANDATORY]**\
