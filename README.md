@@ -36,6 +36,7 @@ Examples for the command line, run in the program folder:
 ./GCIE game.iso -ListFiles Text                  # Save a list of all files as FileList.txt
 ./GCIE game.iso -Extract '\.thp$'                # Extract all files matching a regular expression
 ./GCIE game.iso -Extract 'zlp_f'                 # Extract a file stored inside a TGC file
+./GCIE mario.szs -Extract .                      # Extract all files of a RARC archive
 ./GCIE rom.z64                                   # Verify an existing ROM
 ./GCIE game1.iso game2.iso rom.z64               # Process several files
 ```
@@ -63,6 +64,7 @@ GCIE -UpdateHashes [-Verbose]
 ```
 Each file is handled according to its content:
 - **GameCube disc image or TGC file:** Without `-ListFiles`, `-Extract` or `-LiteralExtract`, the supported ROMs are extracted, named by game and region (for example `TLoZ-OoT-GC-EU.z64`) and verified.
+- **RARC archive (usually `.arc`, `.szs` or `.szp`):** The files are listed or extracted with `-ListFiles`, `-Extract` or `-LiteralExtract`, in the same way as those of an image. Archives compressed with Yaz0 or Yay0 are supported. The reported offsets refer to the decompressed archive. Archives inside of an image are treated as normal files, so they have to be extracted first. A file that is compressed individually inside of an archive is extracted without decompressing it.
 - **N64 ROM:** The ROM is verified. The SHA-1 hash, the N64 header and one `Match` line per list that contains the ROM (port, version of the list and ROM name) are displayed. ROMs are recognized by their first bytes, or by the extensions `.z64`, `.v64` and `.n64`. The N64 header is only displayed for ROMs in big-endian byte order (z64).
 - **Any other file:** An error is reported for this file, and GCIE continues with the remaining files.
 
@@ -70,10 +72,10 @@ Parameter names are case-insensitive and may be abbreviated as long as they rema
 
 | Parameter | Description |
 |---|---|
-| `-FileIn <file> [<file> ...]` | One or more GameCube disc images (uncompressed GCM/ISO), standalone TGC files or N64 ROMs. The parameter name is optional. `-` stands for the paths from standard input (see [Reading paths from standard input](#reading-paths-from-standard-input)). If GCIE is started without any parameters, it prompts for a file. |
-| `-Extract <regex>` | Extracts all files whose full path matches the regular expression (case-insensitive). The folder structure of the image is recreated in the output folder. The contents of a TGC file are written to a folder with the name of the TGC file. N64 ROMs receive the extension that is common for their byte order (see [ROM file extensions](#rom-file-extensions)). Accepts a single image only. |
-| `-LiteralExtract <path> [<path> ...]` | Extracts the files with exactly these paths in the image, as listed by `-ListFiles` (for example `/tgc/zelda.tgc/zlp_f.n64`). The paths are not interpreted as patterns. Case is ignored, the leading `/` (or `./`) is optional and `\` is accepted as separator. `-` reads the paths from standard input (see [Selecting files with a list](#selecting-files-with-a-list)). Files are extracted in the same way as with `-Extract`. A listed TGC file is extracted as a file, and listed files inside of it are not extracted. Paths that are not found are reported with a warning, together with files of the same name. Accepts a single image only. |
-| `-ListFiles <Text\|Json\|JsonLines>` | Lists all files in the image instead of extracting them, including TGC files and their contents. `Text` and `Json` save the list as `FileList.txt` or `FileList.json` in the output folder. `JsonLines` writes one JSON object per file to standard output (see [Processing the output](#processing-the-output)). Accepts a single image only. |
+| `-FileIn <file> [<file> ...]` | One or more GameCube disc images (uncompressed GCM/ISO), standalone TGC files, RARC archives or N64 ROMs. The parameter name is optional. `-` stands for the paths from standard input (see [Reading paths from standard input](#reading-paths-from-standard-input)). If GCIE is started without any parameters, it prompts for a file. |
+| `-Extract <regex>` | Extracts all files whose full path matches the regular expression (case-insensitive). The folder structure of the image is recreated in the output folder. The contents of a TGC file are written to a folder with the name of the TGC file. N64 ROMs receive the extension that is common for their byte order (see [ROM file extensions](#rom-file-extensions)). Accepts a single image or archive only. |
+| `-LiteralExtract <path> [<path> ...]` | Extracts the files with exactly these paths in the image, as listed by `-ListFiles` (for example `/tgc/zelda.tgc/zlp_f.n64`). The paths are not interpreted as patterns. Case is ignored, the leading `/` (or `./`) is optional and `\` is accepted as separator. `-` reads the paths from standard input (see [Selecting files with a list](#selecting-files-with-a-list)). Files are extracted in the same way as with `-Extract`. A listed TGC file is extracted as a file, and listed files inside of it are not extracted. Paths that are not found are reported with a warning, together with files of the same name. Accepts a single image or archive only. |
+| `-ListFiles <Text\|Json\|JsonLines>` | Lists all files in the image instead of extracting them, including TGC files and their contents. `Text` and `Json` save the list as `FileList.txt` or `FileList.json` in the output folder. `JsonLines` writes one JSON object per file to standard output (see [Processing the output](#processing-the-output)). Accepts a single image or archive only. |
 | `-TGCAsFile` | Extracts matching TGC files as files instead of skipping them. Their contents are not extracted. Without this switch, a matching TGC file is skipped and only its contents are matched. TGC files are always read, including nested ones. Only available with `-Extract`. |
 | `-Force` | Overwrites existing files. Folders are never overwritten (see [Usage](#usage)). |
 | `-Destination <folder>` | Output folder for extracted files and file lists. Default: the current folder. The folder is created if it does not exist. |

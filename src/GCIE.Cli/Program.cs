@@ -22,7 +22,8 @@ namespace GCIE.Cli
 Extracts or lists files from uncompressed GameCube images (gcm/iso) and standalone .tgc files,
 and verifies N64 ROMs against the lists of supported ROMs of the Harbour Masters ports.
 Each file is handled by its content: from images the supported OoT, MQ and MM ROMs are extracted
-and verified, N64 ROMs are verified. With - as file, the paths are read from stdin, one per line.
+and verified, N64 ROMs are verified. RARC archives (arc/szs/szp), for example extracted from an image, can be
+listed and extracted like an image. With - as file, the paths are read from stdin, one per line.
 -LiteralExtract takes full paths in the image (as listed by -ListFiles). With -, they are read from stdin:
 one per line, or the JSON / JSON Lines output of -ListFiles.
 
@@ -316,6 +317,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
 
             ImageFormat format;
             N64.RomByteOrder romOrder;
+            bool isArchive;
             try
             {
                 using (FileStream stream = StreamUtil.OpenRead(fullPath))
@@ -323,6 +325,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                     // The format is detected by the content, the file extension doesn't matter (except for ROMs, see below).
                     format = ImageFile.GetFormat(stream);
                     romOrder = N64.RomHeader.GetByteOrder(stream);
+                    isArchive = format == ImageFormat.Unknown && RARC.IsRARC(stream, new FileEntry { Size = (uint)Math.Min(stream.Length, uint.MaxValue) });
                 }
             }
             catch (Exception e)
@@ -336,6 +339,17 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 ProcessImage(fullPath, format);
                 return true;
             }
+            if (isArchive)
+            {
+                if (extract == null && literalExtract == null && listFiles == null)
+                {
+                    // Archives don't contain the supported ROMs, so there is nothing to do without being told what
+                    Log.Error("\"" + Path.GetFileName(fullPath) + "\" is a RARC archive. Use -ListFiles to list its files, or -Extract to extract them (-Extract . extracts all).");
+                    return false;
+                }
+                ProcessArchive(fullPath);
+                return true;
+            }
             if (format != ImageFormat.Unknown)
             {
                 Log.Error("\"" + Path.GetFileName(fullPath) + "\": " + ImageFile.GetNotSupportedMessage(format));
@@ -344,16 +358,16 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             bool romByName = RomExtensions.Any(e => string.Equals(Path.GetExtension(fullPath), e, StringComparison.OrdinalIgnoreCase));
             if (romOrder != N64.RomByteOrder.Unknown || romByName)
             {
-                if (extract != null || listFiles != null)
+                if (extract != null || literalExtract != null || listFiles != null)
                 {
-                    Log.Error("\"" + Path.GetFileName(fullPath) + "\" is an N64 ROM, not a GameCube image. -Extract and -ListFiles only work with images.");
+                    Log.Error("\"" + Path.GetFileName(fullPath) + "\" is an N64 ROM, not a GameCube image. -Extract, -LiteralExtract and -ListFiles only work with images and RARC archives.");
                     return false;
                 }
                 isRom = true;
                 GetHashCheck().Add(fullPath, true);
                 return true;
             }
-            Log.Error("\"" + Path.GetFileName(fullPath) + "\" is neither a GameCube disc image (iso / gcm), nor a TGC file, nor an N64 ROM.");
+            Log.Error("\"" + Path.GetFileName(fullPath) + "\" is neither a GameCube disc image (iso / gcm), nor a TGC file, nor a RARC archive, nor an N64 ROM.");
             return false;
         }
 
@@ -378,10 +392,61 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             return hashCheck;
         }
 
+        /// <summary>Lists or extracts the files of a RARC archive, in the same way as those of an image.</summary>
+        private static void ProcessArchive(string fileIn)
+        {
+            FileInfo fileInfo = new FileInfo(fileIn);
+            RARC archive;
+            try
+            {
+                archive = new RARC(fileIn);
+            }
+            catch (Exception e)
+            {
+                Log.Error("Error while reading the archive \"" + fileInfo.Name + "\": " + Errors.GetInnerMessage(e));
+                imageError = true;
+                return;
+            }
+            ShowInput(fileInfo, "RARC" + (archive.IsCompressed ? " (compressed)" : ""), "-");
+
+            // The decompressed archive takes the place of the image, so all offsets refer to it
+            List<RARCEntry> files = archive.Entries.Where(e => !e.IsDirectory).ToList();
+            List<FileEntry> list = files.Select(e => new FileEntry
+            {
+                Index = (uint)e.Index,
+                RelativePath = e.Path,
+                Name = e.Name,
+                FileOffset = (uint)Math.Min(e.Offset, uint.MaxValue),
+                Size = e.Size,
+            }).ToList();
+            int compressed = files.Count(e => (e.Attributes & RARCAttributes.Compressed) != 0);
+            if (compressed > 0 && listFiles == null)
+            {
+                Log.Info(compressed + (compressed == 1 ? " file in this archive is" : " files in this archive are") + " compressed individually. Extracted files stay compressed in this case.");
+            }
+            using (MemoryStream stream = new MemoryStream(archive.GetArchiveData(), false))
+            {
+                ListOrExtract(list, stream);
+            }
+        }
+
+        private static void ShowInput(FileInfo file, string format, string gcHeader)
+        {
+            Log.Info("------ Input: ------", ConsoleColor.Cyan);
+            Log.Info(ConsoleUtil.FormatList(new[]
+            {
+                new KeyValuePair<string, string>("Name", file.Name),
+                new KeyValuePair<string, string>("Path", file.DirectoryName),
+                new KeyValuePair<string, string>("Format", format),
+                new KeyValuePair<string, string>("GC_Header", gcHeader),
+                // No SHA1 of the image: hashing the whole image (up to 1.4 GB) takes too long.
+            }));
+            Log.Info("--------------------", ConsoleColor.Cyan);
+        }
+
         private static void ProcessImage(string fileIn, ImageFormat format)
         {
             FileInfo fileInfo = new FileInfo(fileIn);
-            string outDir = Path.GetFullPath(string.IsNullOrEmpty(destination) ? "." : destination);
 
             // The image is opened only once. The stream is handed to everything that needs it and closed at the end.
             using (FileStream stream = StreamUtil.OpenRead(fileIn))
@@ -412,16 +477,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                     return;
                 }
 
-                Log.Info("------ Input: ------", ConsoleColor.Cyan);
-                Log.Info(ConsoleUtil.FormatList(new[]
-                {
-                    new KeyValuePair<string, string>("Name", fileInfo.Name),
-                    new KeyValuePair<string, string>("Path", fileInfo.DirectoryName),
-                    new KeyValuePair<string, string>("Format", format.ToString()),
-                    new KeyValuePair<string, string>("GC_Header", gcHeader),
-                    // No SHA1 of the image: hashing the whole image (up to 1.4 GB) takes too long.
-                }));
-                Log.Info("--------------------", ConsoleColor.Cyan);
+                ShowInput(fileInfo, format.ToString(), gcHeader);
 
                 List<FileEntry> list = allEntries.OfType<FileEntry>().ToList();
 
@@ -432,51 +488,61 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                     Log.Warning("Could not read \"" + entry.FullName + "\" as TGC, it is treated as a normal file: " + entry.LoadError);
                 }
 
-                // Creates the output folder if it doesn't exist yet (-Destination). Not needed when the list only goes to stdout.
-                if (listFiles != "JsonLines")
+                if (!ListOrExtract(list, stream))
                 {
-                    try
-                    {
-                        Directory.CreateDirectory(outDir);
-                    }
-                    catch (Exception e)
-                    {
-                        Log.Error("Could not create the output folder \"" + outDir + "\": " + Errors.GetInnerMessage(e));
-                        imageError = true;
-                        return;
-                    }
-                }
-
-                if (listFiles != null)
-                {
-                    ListEntries(list, outDir);
-                }
-                else if (extract != null)
-                {
-                    ExtractMatching(list, stream, outDir);
-                }
-                else if (literalExtract != null)
-                {
-                    ExtractLiteral(list, stream, outDir);
-                }
-                else
-                {
-                    List<KeyValuePair<FileEntry, string>> roms = list
-                        .Select(e => new KeyValuePair<FileEntry, string>(e, KnownRoms.GetOutputName(e.Name)))
-                        .Where(r => r.Value != null)
-                        .ToList();
-                    StartHashCheckFor(roms.Select(r => r.Value));
-                    foreach (KeyValuePair<FileEntry, string> rom in roms)
-                    {
-                        AddExtractedFile(ExportEntry(rom.Key, rom.Value, outDir, stream));
-                    }
-                    if (roms.Count == 0)
-                    {
-                        Log.Error("Could not find any supported OoT, MQ or MM ROM in \"" + fileInfo.Name + "\".");
-                        imageError = true;
-                    }
+                    Log.Error("Could not find any supported OoT, MQ or MM ROM in \"" + fileInfo.Name + "\".");
+                    imageError = true;
                 }
             }
+        }
+
+        /// <summary>
+        /// Does what the parameters ask for with the files of an image or archive: list them, extract some of them, or (without
+        /// any of these parameters) extract the supported ROMs. Returns false if there are none of them.
+        /// </summary>
+        private static bool ListOrExtract(List<FileEntry> list, Stream stream)
+        {
+            string outDir = Path.GetFullPath(string.IsNullOrEmpty(destination) ? "." : destination);
+            // Creates the output folder if it doesn't exist yet (-Destination). Not needed when the list only goes to stdout.
+            if (listFiles != "JsonLines")
+            {
+                try
+                {
+                    Directory.CreateDirectory(outDir);
+                }
+                catch (Exception e)
+                {
+                    Log.Error("Could not create the output folder \"" + outDir + "\": " + Errors.GetInnerMessage(e));
+                    imageError = true;
+                    return true;
+                }
+            }
+
+            if (listFiles != null)
+            {
+                ListEntries(list, outDir);
+                return true;
+            }
+            if (extract != null)
+            {
+                ExtractMatching(list, stream, outDir);
+                return true;
+            }
+            if (literalExtract != null)
+            {
+                ExtractLiteral(list, stream, outDir);
+                return true;
+            }
+            List<KeyValuePair<FileEntry, string>> roms = list
+                .Select(e => new KeyValuePair<FileEntry, string>(e, KnownRoms.GetOutputName(e.Name)))
+                .Where(r => r.Value != null)
+                .ToList();
+            StartHashCheckFor(roms.Select(r => r.Value));
+            foreach (KeyValuePair<FileEntry, string> rom in roms)
+            {
+                AddExtractedFile(ExportEntry(rom.Key, rom.Value, outDir, stream));
+            }
+            return roms.Count > 0;
         }
 
         private static void ListEntries(List<FileEntry> list, string outDir)

@@ -309,6 +309,28 @@ try {
         $r = Invoke-Program $gcie @($standalone, '-NoPause', '-NoUpdate', '-Destination', (Join-Path $work 'out4'))
         Assert ($r.ExitCode -eq 0 -and (Test-Path -LiteralPath (Join-Path $work 'out4/TLoZ-OoT-GC-EU.z64'))) 'Standalone TGC: ROM extracted'
 
+        # RARC archives: listed and extracted like an image, but only if asked for
+        foreach ($name in 'plain.arc', 'packed.szs', 'packed.szp') {
+            $archive = Join-Path $images $name
+            $r = Invoke-Program $gcie @($archive, '-ListFiles', 'JsonLines')
+            $entries = ConvertFrom-JsonLines $r.Out
+            Assert ($r.ExitCode -eq 0 -and ($entries.FullName -join ',') -ceq '/text.txt,/sub/deeper/日本語.bin,/sub/packed.bin,/nothing.bin') "-ListFiles: RARC archive $name"
+            $outArc = Join-Path $work "out-$name"
+            $r = Invoke-Program $gcie @($archive, '-Extract', '.', '-NoPause', '-NoUpdate', '-Destination', $outArc)
+            $textFile = Join-Path $outArc 'text.txt'
+            Assert ($r.ExitCode -eq 0 -and @(Get-ChildItem -LiteralPath $outArc -Recurse -File).Count -eq 4 -and
+                (Get-Content -LiteralPath $textFile -Raw).StartsWith('Text that is repeated. Text') -and (Get-Item -LiteralPath $textFile).Length -eq 1463) "-Extract: RARC archive $name"
+        }
+        Assert (@($r.Out | Where-Object { $_ -like '*1 file in this archive is compressed individually*' }).Count -eq 1) '-Extract: file that is compressed on its own reported'
+        $r = Invoke-Program $gcie @($archive, '-LiteralExtract', '/sub/packed.bin', '-NoPause', '-NoUpdate', '-Destination', (Join-Path $work 'outArcLiteral'))
+        Assert ($r.ExitCode -eq 0 -and (Test-Path -LiteralPath (Join-Path $work 'outArcLiteral/sub/packed.bin'))) '-LiteralExtract: file from a RARC archive'
+        $r = Invoke-Program $gcie @($archive, '-NoPause', '-NoUpdate')
+        Assert ($r.ExitCode -eq 1 -and ($r.Err -join ' ') -like '*is a RARC archive. Use -ListFiles*') 'RARC archive without -ListFiles or -Extract: hint, exit code 1'
+        $damaged = Join-Path $work 'damaged.szs'
+        [System.IO.File]::WriteAllBytes($damaged, [byte[]]([System.IO.File]::ReadAllBytes((Join-Path $images 'packed.szs'))[0..300]))
+        $r = Invoke-Program $gcie @($damaged, '-Extract', '.', '-NoPause', '-NoUpdate', '-Destination', (Join-Path $work 'outDamaged'))
+        Assert ($r.ExitCode -eq 1 -and ($r.Err -join ' ') -like '*Unexpected end of the Yaz0 data*') '-Extract: damaged RARC archive reported, exit code 1'
+
         if ($Online) {
             # Only reported: a failure here is no error of the build (rate limits, GitHub down, ...)
             $r = Invoke-Program $gcie @('-UpdateHashes')
