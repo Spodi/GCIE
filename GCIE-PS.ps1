@@ -76,8 +76,12 @@ begin {
     # Exit code (see the help above): $fatalError gives 1, otherwise $partialError gives 2, otherwise 0.
     $fatalError = $false
     $partialError = $false
+    # Paths on disk are compared like the operating system does: case-sensitive on Linux, case-insensitive on Windows and macOS.
+    # ($IsLinux doesn't exist in Windows PowerShell 5.1, so it is $null there.)
+    $pathComparison = if ($IsLinux) { [System.StringComparison]::Ordinal } else { [System.StringComparison]::OrdinalIgnoreCase }
+    $pathComparer = if ($IsLinux) { [System.StringComparer]::Ordinal } else { [System.StringComparer]::OrdinalIgnoreCase }
     # Files that are in the way of a folder (see Export-Entry). Each one is only reported once.
-    $blockingFiles = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $blockingFiles = New-Object 'System.Collections.Generic.HashSet[string]' ($pathComparer)
 
     # Errors from class methods come wrapped in other exceptions. This returns the message of the innermost one.
     function Get-InnerMessage {
@@ -202,7 +206,7 @@ begin {
             $target = [System.IO.Path]::GetFullPath((Join-Path $OutDir $RelativePath))
             $root = [System.IO.Path]::GetFullPath($OutDir).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
             # Names come from the image. Don't let them (e.g. with "..") point outside of the output folder.
-            if (!$target.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) {
+            if (!$target.StartsWith($root, $pathComparison)) {
                 throw "The path `"$RelativePath`" points outside of the output folder."
             }
 
