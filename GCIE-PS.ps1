@@ -344,7 +344,8 @@ process {
                 $table = $list | Sort-Object FileOffset | Select-Object FileOffset, Size, Path, Name
                 if ($ListFiles -eq 'Json') {
                     $fileName = 'FileList.json'
-                    $content = $table | ConvertTo-Json
+                    # Always an array, also for a single file (the pipeline would unroll it to a plain object)
+                    $content = ConvertTo-Json -InputObject @($table)
                 }
                 else {
                     $fileName = 'FileList.txt'
