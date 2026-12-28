@@ -332,8 +332,10 @@ def test(browser, url, images, work):
         e.scrollIntoView({ block: 'center' });
         const r = e.getBoundingClientRect(), x = r.x + Math.min(r.width / 2, 30), y = r.y + r.height / 2;
         const reach = (dx, dy) => { let n = 0; while (n < 60 && e.contains(document.elementFromPoint(x + dx * n, y + dy * n))) n++; return n; };
+        // Both directions start in the middle, so it is counted twice. The browsers round differently, so one pixel may be missing.
+        const size = (dx, dy) => reach(-dx, -dy) + reach(dx, dy) - 1;
         // The path in the search results is only a shortcut and may be a bit lower, so the row doesn't fall apart
-        return [e.textContent || e.title || e.id, reach(-1, 0) + reach(1, 0), reach(0, -1) + reach(0, 1), e.matches('.path') ? 38 : 43];
+        return [e.textContent || e.title || e.id, size(1, 0), size(0, 1), e.matches('.path') ? 38 : 43];
     }).filter(([, width, height, minimum]) => width < 43 || height < minimum).map(([name, width, height]) => `${name}: ${width} x ${height}`)'''
     app.click_folder('arc')
     found = page.evaluate(small)

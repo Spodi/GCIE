@@ -133,9 +133,9 @@ a { color: var(--accent); }
   /* What can be tapped is bigger than its text, without moving anything: up to the edge of the row and to the middle of the gap */
   .entry .link { position: relative; }
   .entry .link::before { content: ""; position: absolute; inset: -.65rem 0; }
-  .entry .link:not(:last-child)::before { inset-block: -.85rem calc(var(--gap) / -2); }
+  .entry .link:not(:last-child)::before { inset-block: -1rem calc(var(--gap) / -2); }
   .entry .link.path::before { inset-block: calc(var(--gap) / -2) -1.1rem; }
-  tr:has(.path) td { padding-block: .7rem 1.1rem; }
+  tr:has(.path) td { padding-block: .8rem 1.1rem; }
   #crumbs li { display: flex; align-items: center; }
 }
 </style>
