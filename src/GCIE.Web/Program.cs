@@ -31,7 +31,7 @@ namespace GCIE.Web
         }
 
         /// <summary>
-        /// Reads an image (GCM/ISO, TGC), a RARC archive or a ROM. Returns the ROMs with their position in the file and, for an
+        /// Reads an image, a RARC archive or a ROM. Returns the ROMs with their position in the file and, for an
         /// image or archive, all entries of its file system (see AddEntries and OpenArchive). ImageSize is only there for a
         /// compressed image: all offsets refer to the uncompressed one, so the page has to use ReadImage.
         /// </summary>
@@ -71,7 +71,7 @@ namespace GCIE.Web
                     // A single file, so its content can decide and not only the extension
                     if (!RARC.IsRARC(stream, new FileEntry { Size = (uint)Math.Min(size, uint.MaxValue) }))
                     {
-                        throw new InvalidDataException("This file is not supported. GCIE reads GameCube images (ISO, GCM, CISO, GCZ, RVZ, TGC), RARC archives and N64 ROMs.");
+                        throw new InvalidDataException("This file is not supported. GCIE reads GameCube images, RARC archives and N64 ROMs.");
                     }
                     RARC archive = ReadArchive(stream);
                     result["Kind"] = "RARC archive";

@@ -14,7 +14,7 @@ title: GCIE Module
 
 ## Description
 
-GameCube Image Extractor: reads GameCube disc images (ISO/GCM, CISO, GCZ, RVZ), TGC files and RARC archives, extracts files and the embedded N64 ROMs, and verifies N64 ROMs against lists of supported ROMs.
+GameCube Image Extractor: reads GameCube disc images, TGC files and RARC archives, extracts files and the embedded N64 ROMs, and verifies N64 ROMs against lists of supported ROMs.
 
 ## GCIE
 

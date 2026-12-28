@@ -162,7 +162,7 @@ namespace GCIE.PowerShell
                         {
                             throw new NotSupportedException(name + " is a RARC archive. Use Get-GCFile to list its files.");
                         }
-                        throw new InvalidDataException(name + " is not supported. This command reads GameCube images (ISO, GCM, CISO, GCZ, RVZ, TGC).");
+                        throw new InvalidDataException(name + " is not supported. This command reads GameCube images.");
                 }
             }
             foreach (GC.FSEntry entry in entries)
@@ -186,7 +186,7 @@ namespace GCIE.PowerShell
             string name = System.IO.Path.GetFileName(path);
             if (!IsArchive(path))
             {
-                throw new InvalidDataException("\"" + name + "\" is not supported. This command reads GameCube images (ISO, GCM, CISO, GCZ, RVZ, TGC) and RARC archives.");
+                throw new InvalidDataException("\"" + name + "\" is not supported. This command reads GameCube images and RARC archives.");
             }
             GC.RARC archive;
             try

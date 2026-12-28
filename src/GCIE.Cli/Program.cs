@@ -19,7 +19,7 @@ namespace GCIE.Cli
         private const string Usage =
 @"GameCube Image Extractor
 
-Extracts or lists files from GameCube images (gcm/iso, ciso, gcz, rvz) and standalone .tgc files,
+Extracts or lists files from GameCube images (gcm/iso, ciso, gcz, rvz with Zstandard) and standalone .tgc files,
 and verifies N64 ROMs against the lists of supported ROMs of the Harbour Masters ports.
 Each file is handled by its content: from images the supported OoT, MQ and MM ROMs are extracted
 and verified, N64 ROMs are verified. RARC archives (arc/szs/szp), for example extracted from an image, can be
@@ -367,7 +367,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 GetHashCheck().Add(fullPath, true);
                 return true;
             }
-            Log.Error("\"" + Path.GetFileName(fullPath) + "\" is not supported. GCIE reads GameCube images (ISO, GCM, CISO, GCZ, RVZ, TGC), RARC archives and N64 ROMs.");
+            Log.Error("\"" + Path.GetFileName(fullPath) + "\" is not supported. GCIE reads GameCube images, RARC archives and N64 ROMs.");
             return false;
         }
 

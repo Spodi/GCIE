@@ -14,7 +14,7 @@ Get-ChildItem 'D:\Games' -Filter *.iso | ./Export-Roms.ps1 -Destination 'D:\Roms
 #>
 [CmdletBinding()]
 param (
-    # GameCube images (ISO/GCM, CISO, GCZ, RVZ) or TGC files. Wildcards are allowed.
+    # GameCube images or TGC files. Wildcards are allowed.
     [Parameter(Mandatory, Position = 0, ValueFromPipeline, ValueFromPipelineByPropertyName)]
     [Alias('FullName')]
     [string[]] $Path,

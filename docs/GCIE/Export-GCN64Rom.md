@@ -151,7 +151,7 @@ HelpMessage: ''
 
 ### -Path
 
-One or more GameCube disc images (ISO/GCM, CISO, GCZ, RVZ) or standalone TGC files. Wildcards are allowed. Relative paths are resolved against the current PowerShell location.
+One or more GameCube disc images or standalone TGC files. Wildcards are allowed. Relative paths are resolved against the current PowerShell location.
 
 ```yaml
 Type: System.String[]
