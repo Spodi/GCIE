@@ -36,7 +36,7 @@ namespace N64
         Unknown_M = 0x4d,    // M
         Canada = 0x4e,       // N
         Unknown_O = 0x4f,    // O
-        Europe_P = 0x50,     // P
+        Europe = 0x50,       // P: the most common one, see also X to Z
         Unknown_Q = 0x51,    // Q
         Unknown_R = 0x52,    // R
         Spain = 0x53,        // S
