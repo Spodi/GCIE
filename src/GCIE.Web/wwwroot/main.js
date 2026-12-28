@@ -1,4 +1,4 @@
-import { $, element, formatSize, icon, incomplete, save } from './page.js';
+import { $, element, formatSize, icon, incomplete, percent, read, save } from './page.js';
 import * as explorer from './explorer.js';
 
 // --- Calls into the worker ---
@@ -12,6 +12,8 @@ worker.onmessage = e => {
     if (e.data.ready) { markReady(); return; }
     if (e.data.progress !== undefined) { showProgress(e.data.progress); return; }
     const call = pending.get(e.data.id);
+    if (!call) return; // canceled
+    if (e.data.done !== undefined) { call.onProgress(e.data.done); return; }
     pending.delete(e.data.id);
     if (e.data.error !== undefined) call.reject(new Error(e.data.error)); else call.resolve(e.data.result);
 };
@@ -23,6 +25,19 @@ async function call(command, args) {
         pending.set(id, { resolve, reject });
         worker.postMessage({ id, command, args });
     });
+}
+
+/** A compressed image, as a source of data like the blob of a normal one (see read in page.js). size is the uncompressed size. */
+class CompressedImage {
+    constructor(size) { this.size = size; }
+    read(offset, size, onProgress) {
+        const id = nextId++;
+        const result = new Promise((resolve, reject) => {
+            pending.set(id, { resolve, reject, onProgress });
+            worker.postMessage({ id, command: 'readImage', args: { offset, size } });
+        });
+        return { result, cancel: () => { if (pending.delete(id)) worker.postMessage({ command: 'cancel', args: { id } }); } };
+    }
 }
 
 // --- Lists of supported ROMs: GCIE loads them, the page only keeps them for the next visit ---
@@ -113,7 +128,8 @@ async function openFile(file) {
     $('tab-roms').textContent = `ROMs (${image.Roms.length})`;
     $('result').hidden = false;
     document.body.classList.add('opened');
-    if (!isRom) explorer.open(image.Data ?? file, file.name, image.Entries, () => history.pushState(state(), ''), blob => call('openArchive', { blob }));
+    const source = image.ImageSize ? new CompressedImage(image.ImageSize) : image.Data ?? file;
+    if (!isRom) explorer.open(source, file.name, image.Entries, () => history.pushState(state(), ''), blob => call('openArchive', { blob }));
     // Without a supported ROM the first tab would only say so
     showTab(isRom || image.Roms.length > 0 ? 'roms' : 'explorer');
     history.replaceState(state(), '');
@@ -121,14 +137,14 @@ async function openFile(file) {
         $('roms').append(element('p', 'empty', 'No supported Ocarina of Time, Master Quest or Majora’s Mask ROM found in this image.'));
         return;
     }
-    const rows = image.Roms.map(rom => addRom(rom, file, !isRom));
+    const rows = image.Roms.map(rom => addRom(rom, source, !isRom));
     for (const check of rows) {
         if (run !== current) return;
         await check();
     }
 }
 
-function addRom(rom, file, canSave) {
+function addRom(rom, source, canSave) {
     const row = element('article', 'rom');
     const text = element('div', 'text');
     text.append(element('h3', '', rom.Name));
@@ -139,7 +155,14 @@ function addRom(rom, file, canSave) {
     text.append(match, sha);
     row.append(text);
     $('roms').append(row);
-    const blob = file.slice(rom.Offset, rom.Offset + rom.Size);
+    // A ROM of a compressed image is only decompressed once, for checking and saving it
+    let data = null;
+    const getData = () => data ??= read(source, rom.Offset, rom.Size, done => { sha.textContent = `Decompressing … ${percent(done / rom.Size)}`; })
+        .result.finally(() => { sha.textContent = ''; });
+    const showError = error => {
+        match.textContent = error.message;
+        match.classList.add('bad');
+    };
     if (!rom.InFile) {
         match.textContent = incomplete;
         match.classList.add('bad');
@@ -149,7 +172,7 @@ function addRom(rom, file, canSave) {
         const button = element('button', 'with-icon');
         button.append(icon('save'), 'Save');
         button.setAttribute('aria-label', `Save ${rom.Name}`);
-        button.onclick = () => save(blob, rom.Name);
+        button.onclick = () => getData().then(blob => save(blob, rom.Name), showError);
         row.append(button);
     }
     return async () => {
@@ -159,6 +182,7 @@ function addRom(rom, file, canSave) {
             return;
         }
         try {
+            const blob = await getData();
             const start = performance.now();
             const sha1 = await call('sha1', { blob });
             console.info(`SHA1 of ${rom.Name} in ${(performance.now() - start).toFixed(0)} ms`);
@@ -177,8 +201,7 @@ function addRom(rom, file, canSave) {
                     : 'Not checked: the lists of supported ROMs could not be loaded from GitHub';
             }
         } catch (error) {
-            match.textContent = error.message;
-            match.classList.add('bad');
+            showError(error);
         }
     };
 }

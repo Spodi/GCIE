@@ -252,6 +252,45 @@ def test(browser, url, images, work):
         _, data = app.save(page.locator('#list tr', has_text='text.txt').locator('.tool'))
         check(data == text, f'Single archive: file from {archive} saved')
 
+    # --- Compressed images: everything has to be decompressed by .NET ---
+    app.open(images / 'test.gcm')
+    page.click('#tab-explorer')
+    _, expected = app.save_zip(page.locator('#zip-folder'))
+    for kind in ('CISO', 'GCZ', 'RVZ'):
+        error = app.open(images / f'test.{kind.lower()}')
+        check(not error and page.text_content('#kind') == f'GameCube disc image ({kind})' and page.text_content('#title') == 'T\u00c9ST DISC',
+              f'{kind}: opened', (error, page.text_content('#kind')))
+        result = app.matches()
+        check(sum(m == 'Supported by SoH 1.2.3, Test ROM' for m in result) == 1 and len(result) == 3, f'{kind}: ROMs checked', result)
+        name, data = app.save(page.locator('.rom', has_text='MAJORA').locator('button'))
+        check(name.endswith('.z64') and data == rom, f'{kind}: ROM saved', name)
+        page.click('#tab-explorer')
+        _, data = app.save(page.locator('#list tr', has_text='zelda2e').locator('.tool'))
+        check(data == rom and page.text_content('#zip-text') == '' and not page.is_visible('#zip-cancel'), f'{kind}: file saved', page.text_content('#zip-text'))
+        name, files = app.save_zip(page.locator('#zip-folder'))
+        check(name == 'test.zip' and files == expected, f'{kind}: whole image as ZIP', (name, list(files)))
+        check(page.locator('#list .tool:disabled').count() == 0 and page.is_enabled('#zip-folder'), f'{kind}: buttons enabled again')
+    app.open(images / 'archives.gcz')
+    app.click_folder('arc')
+    app.click_folder('packed.SZS')
+    page.wait_for_function("document.querySelectorAll('#crumbs li').length === 3")
+    _, data = app.save(page.locator('#list tr', has_text='text.txt').locator('.tool'))
+    check(data == text, 'GCZ: file from an archive saved')
+    # Damaged in the middle of the last file, the ROM of Majora's Mask
+    damaged = bytearray((images / 'test.gcz').read_bytes())
+    damaged[-1000] ^= 1
+    (work / 'damaged.gcz').write_bytes(damaged)
+    app.open(work / 'damaged.gcz')
+    check('The GCZ data is damaged' in app.matches()[-1], 'Damaged GCZ: ROM reported', app.matches())
+    page.click('#tab-explorer')
+    page.locator('#list tr', has_text='zelda2e').locator('.tool').click()
+    page.wait_for_selector('#zip-text.bad')
+    check(page.text_content('#zip-text').startswith('Could not save zelda2e.n64. The GCZ data is damaged'), 'Damaged GCZ: file not saved, with a message', page.text_content('#zip-text'))
+    _, files = app.save_zip(page.locator('#zip-folder'))
+    page.wait_for_function("document.querySelector('#zip-text').textContent.includes('left out')")
+    check('zelda2e.n64' not in files and len(files) == len(expected) - 1 and '1 incomplete file left out' in page.text_content('#zip-text'),
+          'Damaged GCZ: ZIP without the file, with a message', page.text_content('#zip-text'))
+
     # --- Other files ---
     app.open(images / 'roms.gcm')
     check(app.tab() == 'Explore image', 'Image without a supported ROM: starts with the explorer', app.tab())
@@ -279,7 +318,9 @@ def test(browser, url, images, work):
             ('text.iso', b'no image' * 100, 'This file is not supported.'),
             ('empty.iso', b'', 'This file is not supported.'),
             ('damaged.szs', (images / 'packed.szs').read_bytes()[:300], 'The Yaz0 data is '),
-            ('image.rvz', b'RVZ\x01' + bytes(100), 'RVZ images are not supported'),
+            ('image.wia', b'WIA\x01' + bytes(100), 'WIA images are not supported'),
+            ('damaged.rvz', b'RVZ\x01' + bytes(100), 'The RVZ header is damaged'),
+            ('short.gcz', (images / 'test.gcz').read_bytes()[:100], 'The image is incomplete: it ends within the GCZ header.'),
             ('short.gcm', image[:500], 'The image is incomplete: it ends within the disc header.')):
         (work / file).write_bytes(data)
         error = app.open(work / file)

@@ -1,5 +1,8 @@
 // Creates ZIP files without compression. The data stays where it is: the ZIP consists of references to parts of the image, and
 // the browser only reads them when it writes the ZIP to the disk. So even a whole image doesn't have to fit into the memory.
+// Files of a compressed image are different, they have to be decompressed first.
+import { read } from './page.js';
+
 const maxSize = 0xFFFFFFFF;  // more needs the ZIP64 format
 const maxCount = 0xFFFF;
 
@@ -10,19 +13,56 @@ export function safeName(name) {
 }
 
 /**
- * Creates a ZIP of parts of blobs (the image, decompressed archives).
- * entries: { path, source: blob, offset, size }. An empty folder has a path that ends with "/", no source and the size 0.
+ * Creates a ZIP of parts of sources (the image, decompressed archives, see read in page.js).
+ * entries: { path, source, offset, size }. An empty folder has a path that ends with "/", no source and the size 0.
  * Paths have to be unique.
- * Returns { result: promise of the ZIP as a blob, cancel }. After cancel, the promise never ends.
+ * Returns { result: promise of { blob: the ZIP, unreadable: number of files that are not in it }, cancel }.
+ * After cancel, the promise never ends.
  */
 export function createZip(entries, onProgress) {
-    const total = entries.reduce((sum, e) => sum + e.size, 0);
+    let current = null; // what has to be canceled
+    let isCanceled = false;
+    const result = (async () => {
+        const size = entries.reduce((sum, e) => sum + e.size + 30 + 46 + 2 * new TextEncoder().encode(e.path).length, 22);
+        if (entries.length > maxCount || size > maxSize) throw new Error('Too much for one ZIP file. The limit is 4 GB or 65535 files.');
+        // Decompressing takes much longer than the rest, so it gets most of the progress
+        const isCompressed = entries.some(e => e.source && !(e.source instanceof Blob));
+        const share = isCompressed ? 0.9 : 0;
+        const parts = isCompressed ? await decompress(entries, part => onProgress(part * share), run => { current = run; return !isCanceled; }) : entries;
+        if (parts.length === 0) throw new Error('None of the files could be read from the image.');
+        current = pack(parts, part => onProgress(share + part * (1 - share)));
+        return { blob: await current.result, unreadable: entries.length - parts.length };
+    })();
+    return { result, cancel: () => { isCanceled = true; current?.cancel(); } };
+}
+
+/** Replaces the parts of a compressed image by blobs. Files that can't be read are left out. */
+async function decompress(entries, onProgress, setCurrent) {
+    const total = entries.reduce((sum, e) => sum + e.size, 0) || 1;
+    const blobs = new Map();
+    let done = 0;
+    // In the order of the image, so nothing is decompressed twice
+    for (const entry of entries.filter(e => e.size > 0).sort((a, b) => a.offset - b.offset)) {
+        const run = read(entry.source, entry.offset, entry.size, part => onProgress((done + part) / total));
+        if (!setCurrent(run)) await new Promise(() => {}); // canceled
+        try {
+            blobs.set(entry, await run.result);
+        } catch (error) {
+            console.warn(`Could not extract ${entry.path}. ${error.message}`);
+        }
+        done += entry.size;
+        onProgress(done / total);
+    }
+    return entries.filter(e => e.size === 0 || blobs.has(e)).map(e => ({ ...e, source: blobs.get(e), offset: 0 }));
+}
+
+/** entries: like for createZip, but only with blobs. */
+function pack(entries, onProgress) {
+    const total = entries.reduce((sum, e) => sum + e.size, 0) || 1;
     const worker = new Worker('./zip-worker.js', { type: 'module' });
     const result = new Promise((resolve, reject) => {
         const encoder = new TextEncoder();
         const names = entries.map(e => encoder.encode(e.path));
-        const overhead = names.reduce((sum, n) => sum + 30 + 46 + 2 * n.length, 22);
-        if (entries.length > maxCount || total + overhead > maxSize) throw new Error('Too much for one ZIP file. The limit is 4 GB or 65535 files.');
         worker.onmessage = e => {
             if (e.data.error) reject(new Error(e.data.error));
             else if (e.data.crcs) resolve(build(entries, names, e.data.crcs));

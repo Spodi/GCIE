@@ -373,6 +373,8 @@ archive_tree = [
 ]
 with open(os.path.join(out, 'archives.gcm'), 'wb') as f:
     f.write(gcm(archive_tree, name='ARCHIVE TEST'))
+with open(os.path.join(out, 'archives.gcz'), 'wb') as f:
+    f.write(gcz(gcm(archive_tree, name='ARCHIVE TEST'), 0x200))
 with open(os.path.join(out, 'plain.arc'), 'wb') as f:
     f.write(archive)
 with open(os.path.join(out, 'packed.szs'), 'wb') as f:

@@ -2,8 +2,9 @@
 import { dotnet } from './_framework/dotnet.js';
 
 const reader = new FileReaderSync();
-let file = null;        // the file (or the part of it) that .NET reads
-let archiveData = null; // see setArchiveData in Program.cs
+let file = null;    // the file (or the part of it) that .NET reads
+let image = null;   // the file that was opened last
+let data = null;    // see setData in Program.cs
 
 // Size of all .wasm files in _framework, for the progress bar. The server can't tell it: if it compresses the files, it only
 // knows the compressed size. The test of the web app checks that the number is still about right.
@@ -30,11 +31,11 @@ const { setModuleImports, getAssemblyExports, getConfig, runMain } = await dotne
     .create();
 setModuleImports('worker.js', {
     readFile: (offset, target) => {
-        const data = new Uint8Array(reader.readAsArrayBuffer(file.slice(offset, offset + target.byteLength)));
-        target.set(data);
-        return data.byteLength;
+        const part = new Uint8Array(reader.readAsArrayBuffer(file.slice(offset, offset + target.byteLength)));
+        target.set(part);
+        return part.byteLength;
     },
-    setArchiveData: view => { archiveData = view.slice(); }, // a copy, the memory belongs to .NET
+    setData: view => { data = view.slice(); }, // a copy, the memory belongs to .NET
     fetchText: async uri => {
         const response = await fetch(uri, { signal: AbortSignal.timeout(15000) });
         if (!response.ok) throw new Error(`${response.status} ${response.statusText}`.trim());
@@ -46,22 +47,50 @@ const app = (await getAssemblyExports(config.mainAssemblyName)).GCIE.Web.Program
 await runMain(config.mainAssemblyName, []);
 
 /** Lets .NET read a file. If it was a compressed archive, its data is returned as a blob, so the page can cut the files out of it. */
-function read(blob, method) {
+function open(blob, method) {
     file = blob;
-    archiveData = null;
+    data = null;
     const result = JSON.parse(method());
-    const data = archiveData && new Blob([archiveData]);
-    archiveData = null;
-    return { result, data };
+    return { result, data: takeData() };
 }
+
+function takeData() {
+    const blob = data && new Blob([data]);
+    data = null;
+    return blob;
+}
+
+const partSize = 1024 * 1024;
+const canceled = new Set();
 
 const commands = {
     open({ file }) {
-        const { result, data } = read(file, () => app.Open(file.name, file.size));
+        image = file;
+        const { result, data } = open(file, () => app.Open(file.name, file.size));
         return { ...result, Data: data };
     },
+    /** Decompresses a part of the image, in small steps: other calls are answered in between, and it can be canceled. */
+    async readImage({ offset, size }, id) {
+        const own = image;
+        const parts = [];
+        let paused = performance.now();
+        for (let done = 0; done < size;) {
+            const count = Math.min(partSize, size - done);
+            file = image;
+            app.ReadImage(offset + done, count);
+            parts.push(takeData());
+            done += count;
+            if (performance.now() - paused > 50) {
+                self.postMessage({ id, done });
+                await new Promise(resolve => setTimeout(resolve));
+                if (canceled.delete(id) || image !== own) throw new Error('Canceled.');
+                paused = performance.now();
+            }
+        }
+        return new Blob(parts);
+    },
     openArchive({ blob }) {
-        const { result, data } = read(blob, () => app.OpenArchive(blob.size));
+        const { result, data } = open(blob, () => app.OpenArchive(blob.size));
         return { entries: result, data };
     },
     async loadLists(args) {
@@ -80,10 +109,13 @@ const commands = {
 
 self.onmessage = async e => {
     const { id, command, args } = e.data;
+    if (command === 'cancel') { canceled.add(args.id); return; }
     try {
-        self.postMessage({ id, result: await commands[command](args) });
+        self.postMessage({ id, result: await commands[command](args, id) });
     } catch (error) {
         self.postMessage({ id, error: error.message.split('\n')[0] });
+    } finally {
+        canceled.delete(id);
     }
 };
 self.postMessage({ ready: true });

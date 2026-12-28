@@ -69,20 +69,29 @@ namespace GC
             FileStream file = StreamUtil.OpenRead(path);
             try
             {
-                ImageFormat format = GetFormat(file);
-                switch (format)
-                {
-                    case ImageFormat.CISO: return new CISOStream(file);
-                    case ImageFormat.GCZ: return new GCZStream(file);
-                    case ImageFormat.RVZ: return new RVZStream(file);
-                    case ImageFormat.WIA: throw new NotSupportedException(GetNotSupportedMessage(format));
-                    default: return file;
-                }
+                return Decompress(file);
             }
             catch (Exception)
             {
                 file.Dispose();
                 throw;
+            }
+        }
+
+        /// <summary>
+        /// Like OpenRead, for a file that is already open: returns a BlockStream for a compressed image (closing it also closes
+        /// the file), otherwise the same stream.
+        /// </summary>
+        public static Stream Decompress(Stream file)
+        {
+            ImageFormat format = GetFormat(file);
+            switch (format)
+            {
+                case ImageFormat.CISO: return new CISOStream(file);
+                case ImageFormat.GCZ: return new GCZStream(file);
+                case ImageFormat.RVZ: return new RVZStream(file);
+                case ImageFormat.WIA: throw new NotSupportedException(GetNotSupportedMessage(format));
+                default: return file;
             }
         }
 

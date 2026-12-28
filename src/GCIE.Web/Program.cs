@@ -13,13 +13,16 @@ using N64;
 namespace GCIE.Web
 {
     /// <summary>
-    /// What the web page can call. Everything goes back and forth as JSON text. The data of the ROMs never passes through
-    /// here: the page gets their offsets and cuts them out of the file itself.
+    /// What the web page can call. Everything goes back and forth as JSON text. Usually, the data of the files never passes
+    /// through here: the page gets their offsets and cuts them out of the image itself. Only for a compressed image, it gets
+    /// them from ReadImage.
     /// </summary>
     public static partial class Program
     {
         private static readonly ILog log = new ConsoleLog();
         private static SupportedRoms lists = new SupportedRoms();
+        private static Stream image; // the compressed image that is open, otherwise null
+        private static byte[] buffer = new byte[0];
 
         public static void Main()
         {
@@ -29,12 +32,14 @@ namespace GCIE.Web
 
         /// <summary>
         /// Reads an image (GCM/ISO, TGC), a RARC archive or a ROM. Returns the ROMs with their position in the file and, for an
-        /// image or archive, all entries of its file system (see AddEntries and OpenArchive).
+        /// image or archive, all entries of its file system (see AddEntries and OpenArchive). ImageSize is only there for a
+        /// compressed image: all offsets refer to the uncompressed one, so the page has to use ReadImage.
         /// </summary>
         [JSExport]
         internal static string Open(string name, [JSMarshalAs<JSType.Number>] long size)
         {
-            BrowserFileStream stream = new BrowserFileStream(size);
+            image = null;
+            Stream stream = new BrowserFileStream(size);
             JsonObject result = new JsonObject { { "FileName", name } };
             RomByteOrder order = size >= 4 ? RomHeader.GetByteOrder(stream) : RomByteOrder.Unknown;
             if (order != RomByteOrder.Unknown || name.EndsWith(".z64", StringComparison.OrdinalIgnoreCase))
@@ -46,8 +51,9 @@ namespace GCIE.Web
             }
 
             FSEntry[] tree;
-            ImageFormat format = ImageFile.GetFormat(stream);
-            switch (format)
+            stream = ImageFile.Decompress(stream);
+            BlockStream compressed = stream as BlockStream;
+            switch (ImageFile.GetFormat(stream))
             {
                 case ImageFormat.GCM:
                     Disc disc = new Disc(stream);
@@ -61,11 +67,11 @@ namespace GCIE.Web
                     tree = new TGC(stream).Entries;
                     result["Kind"] = "TGC image";
                     break;
-                case ImageFormat.Unknown:
+                case ImageFormat.Unknown when compressed == null:
                     // A single file, so its content can decide and not only the extension
                     if (!RARC.IsRARC(stream, new FileEntry { Size = (uint)Math.Min(size, uint.MaxValue) }))
                     {
-                        throw new InvalidDataException("This file is not supported. GCIE reads GameCube images (ISO, GCM, TGC), RARC archives and N64 ROMs.");
+                        throw new InvalidDataException("This file is not supported. GCIE reads GameCube images (ISO, GCM, CISO, GCZ, RVZ, TGC), RARC archives and N64 ROMs.");
                     }
                     RARC archive = ReadArchive(stream);
                     result["Kind"] = "RARC archive";
@@ -74,7 +80,13 @@ namespace GCIE.Web
                     result["Entries"] = DescribeArchive(archive);
                     return Json.Serialize(result, false);
                 default:
-                    throw new InvalidDataException(ImageFile.GetNotSupportedMessage(format));
+                    throw new InvalidDataException("This image does not contain a GameCube disc.");
+            }
+            if (compressed != null)
+            {
+                image = stream;
+                result["Kind"] += " (" + compressed.Format + ")";
+                result["ImageSize"] = stream.Length;
             }
 
             FileEntry[] files = FSEntry.Flatten(tree).OfType<FileEntry>().ToArray();
@@ -85,8 +97,8 @@ namespace GCIE.Web
                 string romName = KnownRoms.GetOutputName(file.Name);
                 if (romName != null)
                 {
-                    roms.Add(DescribeRom(stream, FileExporter.GetTargetPath(file, stream, romName), file.FullName, file.FileOffset, file.Size,
-                        FileExporter.GetRomByteOrder(file, stream)));
+                    roms.Add(DescribeRom(stream, TryRead(() => FileExporter.GetTargetPath(file, stream, romName), romName), file.FullName, file.FileOffset, file.Size,
+                        TryRead(() => FileExporter.GetRomByteOrder(file, stream), RomByteOrder.Unknown)));
                 }
             }
             result["Roms"] = roms;
@@ -94,6 +106,26 @@ namespace GCIE.Web
             AddEntries(entries, tree, -1, stream);
             result["Entries"] = entries;
             return Json.Serialize(result, false);
+        }
+
+        /// <summary>Passes a part of the compressed image that was opened last to the page (with setData).</summary>
+        [JSExport]
+        internal static void ReadImage([JSMarshalAs<JSType.Number>] long offset, int size)
+        {
+            if (image == null)
+            {
+                throw new InvalidOperationException("No compressed image is open.");
+            }
+            if (buffer.Length < size)
+            {
+                buffer = new byte[size];
+            }
+            image.Seek(offset, SeekOrigin.Begin);
+            if (StreamUtil.ReadBlock(image, buffer, size) != size)
+            {
+                throw new EndOfStreamException("Part of this file is missing from the image.");
+            }
+            SetData(buffer.AsSpan(0, size));
         }
 
         /// <summary>
@@ -112,7 +144,7 @@ namespace GCIE.Web
                 int entryParent = positions[entry.ParentDirIndex];
                 if (entry is FileEntry file)
                 {
-                    string target = FileExporter.GetTargetPath(file, stream, file.Name);
+                    string target = TryRead(() => FileExporter.GetTargetPath(file, stream, file.Name), file.Name);
                     list.Add(new List<object>
                     {
                         entryParent, entry is TGC ? "T" : GetKind(entry.Name), entry.Name, (long)file.Size, (long)file.FileOffset,
@@ -139,7 +171,7 @@ namespace GCIE.Web
 
         /// <summary>
         /// Reads a RARC archive. Returns its entries like Open does. Their offsets refer to the data of the archive. If it was
-        /// compressed, the page gets the decompressed data with setArchiveData first.
+        /// compressed, the page gets the decompressed data with setData first.
         /// </summary>
         [JSExport]
         internal static string OpenArchive([JSMarshalAs<JSType.Number>] long size)
@@ -162,7 +194,7 @@ namespace GCIE.Web
             RARC archive = new RARC(data);
             if (archive.IsCompressed)
             {
-                SetArchiveData(archive.GetArchiveData());
+                SetData(archive.GetArchiveData());
             }
             return archive;
         }
@@ -180,8 +212,8 @@ namespace GCIE.Web
             return (attributes & RARCAttributes.Compressed) == 0 ? null : (attributes & RARCAttributes.Yaz0) != 0 ? "Yaz0" : "Yay0";
         }
 
-        [JSImport("setArchiveData", "worker.js")]
-        private static partial void SetArchiveData([JSMarshalAs<JSType.MemoryView>] Span<byte> data);
+        [JSImport("setData", "worker.js")]
+        private static partial void SetData([JSMarshalAs<JSType.MemoryView>] Span<byte> data);
 
         /// <summary>
         /// Loads the lists of supported ROMs, from GitHub if the ones the page kept are older than an hour.
@@ -222,6 +254,23 @@ namespace GCIE.Web
         [JSImport("fetchText", "worker.js")]
         private static partial Task<string> FetchText(string uri);
 
+        /// <summary>
+        /// For details that are not necessary: if the ROM is in a damaged part of a compressed image, only the ROM can't be saved,
+        /// and the user sees why then. All other files are not affected.
+        /// </summary>
+        private static T TryRead<T>(Func<T> read, T fallback)
+        {
+            try
+            {
+                return read();
+            }
+            catch (Exception e) when (e is IOException || e is InvalidDataException)
+            {
+                log.Warning(e.Message);
+                return fallback;
+            }
+        }
+
         private static JsonObject DescribeRom(Stream stream, string name, string path, long offset, long size, RomByteOrder order)
         {
             JsonObject rom = new JsonObject
@@ -233,7 +282,7 @@ namespace GCIE.Web
             {
                 byte[] buffer = new byte[RomHeader.Length];
                 stream.Seek(offset, SeekOrigin.Begin);
-                if (StreamUtil.ReadBlock(stream, buffer, buffer.Length) == buffer.Length)
+                if (TryRead(() => StreamUtil.ReadBlock(stream, buffer, buffer.Length), 0) == buffer.Length)
                 {
                     RomHeader header = new RomHeader(buffer);
                     rom["GameName"] = header.GameName;

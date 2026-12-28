@@ -1,5 +1,5 @@
 // The tab "Explore image": folders on the left, the content of the selected one on the right.
-import { $, element, formatSize, icon, incomplete, save } from './page.js';
+import { $, element, formatSize, icon, incomplete, percent, read, save } from './page.js';
 import { createZip, safeName } from './zip.js';
 
 const maxRows = 500;
@@ -13,26 +13,26 @@ let sort = { key: 'name', down: false };
 let onNavigate = () => {};
 let readArchive = null;
 let steps = 0;      // counts every change of the list, to notice them while an archive is loading
-let zip = null;     // the ZIP that is being created
+let job = null;     // the ZIP that is being created, or the file that is being decompressed
 
 /**
- * Shows the entries of an image or archive. file is the blob with their data. navigate is called when the user opens a folder. readArchive gets the blob of an archive and
+ * Shows the entries of an image or archive. source has their data (see read in page.js). navigate is called when the user opens a folder. readArchive gets the blob of an archive and
  * returns a promise of { entries, data: blob of the decompressed archive, or null if it was not compressed }.
  */
-export function open(file, name, entries, navigate, readArchiveCallback) {
-    cancelZip();
+export function open(source, name, entries, navigate, readArchiveCallback) {
+    cancelJob();
     onNavigate = navigate;
     readArchive = readArchiveCallback;
     root = { id: -1, kind: 'D', name, parent: null, children: [], open: true };
     all = [];
-    addEntries(entries, root, file);
+    addEntries(entries, root, source);
     sort = { key: 'name', down: false };
     $('search').value = '';
     $('tree').replaceChildren(treeItem(root, 1));
     show(root);
 }
 
-/** Adds entries below a node. source is the blob that contains their data: the image or a decompressed archive. */
+/** Adds entries below a node. source contains their data: the image or a decompressed archive. */
 function addEntries(entries, top, source) {
     const first = all.length;
     for (const [parent, kind, name, size, offset, target, error, compression] of entries) {
@@ -48,7 +48,7 @@ function addEntries(entries, top, source) {
     }
 }
 
-const dataOf = node => node.source.slice(node.offset, node.offset + node.size);
+const dataOf = node => read(node.source, node.offset, node.size).result;
 
 /** Reads an archive when it is opened for the first time and shows it, unless the user went somewhere else meanwhile. */
 async function openArchive(node) {
@@ -58,9 +58,10 @@ async function openArchive(node) {
         const step = steps;
         const images = root;
         $('count').textContent = `Opening ${node.name} …`;
-        let archive;
+        let archive, blob;
         try {
-            archive = await readArchive(dataOf(node));
+            blob = await dataOf(node);
+            archive = await readArchive(blob);
         } catch (error) {
             // Only a file after all. It can still be saved.
             node.kind = 'F';
@@ -70,7 +71,7 @@ async function openArchive(node) {
         if (images !== root) return; // another image was opened
         if (archive) {
             node.children = [];
-            addEntries(archive.entries, node, archive.data ?? dataOf(node));
+            addEntries(archive.entries, node, archive.data ?? blob);
             refreshTree(node.parent);
         }
         if (!archive || step !== steps) {
@@ -302,13 +303,17 @@ function listRow(node, withPath) {
         const target = node.target ?? node.name;
         const button = iconButton('save', `Save ${target}`);
         if (node.target) button.title = `Save as ${target}, matching its byte order`;
-        button.onclick = () => save(dataOf(node), target);
+        button.onclick = () => saveFile(node, target);
+        if (!(node.source instanceof Blob)) {
+            button.classList.add('job');
+            button.disabled = !!job;
+        }
         action.append(button);
     }
     if (node.kind === 'D' && node.children.length > 0) {
         const button = iconButton('save-folder', `Save folder ${node.name} as ZIP`);
-        button.classList.add('zip');
-        button.disabled = !!zip;
+        button.classList.add('job');
+        button.disabled = !!job;
         button.onclick = () => saveZip(node);
         action.append(button);
     }
@@ -325,7 +330,21 @@ function iconButton(symbol, label) {
     return button;
 }
 
-// --- Folders as ZIP ---
+// --- Saving. Creating a ZIP and decompressing take a while, so there is only one of these jobs at a time. ---
+async function saveFile(node, name) {
+    const run = read(node.source, node.offset, node.size, done => { $('zip-text').textContent = `Decompressing ${name} … ${percent(done / node.size)}`; });
+    if (!(node.source instanceof Blob)) {
+        job = run;
+        setJobStatus('');
+    }
+    try {
+        save(await run.result, name);
+        endJob(run, '');
+    } catch (error) {
+        endJob(run, `Could not save ${name}. ${error.message}`);
+    }
+}
+
 const containsContainer = folder => folder.children.some(n => n.kind === 'T' || n.kind === 'A' || (n.kind === 'D' && containsContainer(n)));
 
 /** Everything below a folder or TGC, with paths relative to it. TGCs and archives below it are saved as files, like with their own button. */
@@ -357,42 +376,47 @@ function collect(folder) {
     return { entries, skipped };
 }
 
-function setZipStatus(text, isError) {
+function setJobStatus(text, isError) {
     $('zip-text').textContent = text;
     $('zip-text').classList.toggle('bad', !!isError);
-    $('zip-cancel').hidden = !zip;
-    for (const button of document.querySelectorAll('.zip')) button.disabled = !!zip;
+    $('zip-cancel').hidden = !job;
+    for (const button of document.querySelectorAll('.job')) button.disabled = !!job;
+}
+
+/** Shows the problem of a job (or an empty text), unless another one was started meanwhile. */
+function endJob(run, problem) {
+    if (job !== run) return;
+    job = null;
+    setJobStatus(problem, true);
 }
 
 async function saveZip(folder) {
     const { entries, skipped } = collect(folder);
     const name = (folder.kind === 'D' && folder.parent ? folder.name : folder.name.replace(/\.[^.]+$/, '')) + '.zip';
-    const missing = skipped > 0 ? `${skipped} incomplete ${skipped === 1 ? 'file' : 'files'} left out` : '';
+    const missing = count => count > 0 ? `${count} incomplete ${count === 1 ? 'file' : 'files'} left out` : '';
     if (entries.length === 0) {
-        setZipStatus(`${name} not created: ${missing}.`, true);
+        setJobStatus(`${name} not created: ${missing(skipped)}.`, true);
         return;
     }
-    const text = $('zip-text');
-    const run = zip = createZip(entries, part => { text.textContent = `Creating ${name} … ${Math.floor(part * 100)} %`; });
-    setZipStatus(`Creating ${name} …`);
+    const run = job = createZip(entries, part => { $('zip-text').textContent = `Creating ${name} … ${percent(part)}`; });
+    setJobStatus(`Creating ${name} …`);
     try {
-        const blob = await run.result;
-        zip = null;
+        const { blob, unreadable } = await run.result;
         save(blob, name);
-        setZipStatus(missing && `${name}: ${missing}.`, true);
+        const text = missing(skipped + unreadable);
+        endJob(run, text && `${name}: ${text}.`);
     } catch (error) {
-        zip = null;
-        setZipStatus(error.message, true);
+        endJob(run, error.message);
     }
 }
 
-function cancelZip() {
-    zip?.cancel();
-    zip = null;
-    setZipStatus('');
+function cancelJob() {
+    job?.cancel();
+    job = null;
+    setJobStatus('');
 }
 $('zip-folder').onclick = () => saveZip(selected);
-$('zip-cancel').onclick = cancelZip;
+$('zip-cancel').onclick = cancelJob;
 
 $('search').addEventListener('input', () => { if (root) { $('list-box').scrollTop = 0; render(); } });
 $('more').onclick = () => render(Infinity);

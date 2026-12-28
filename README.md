@@ -3,12 +3,12 @@ GCIE extracts and lists files in GameCube disc images (ISO/GCM, CISO, GCZ, RVZ),
 
 It is available as a [web app](#web-app), as a [program](#download) for Windows, Linux and macOS, and as a [PowerShell module](docs/PowerShell-Module.md).
 
-WIA images and RVZ images with bzip2 or LZMA are not supported. The web app cannot read any of the compressed formats yet. Dolphin can convert them to ISO or extract the TGC file that contains the ROM, which GCIE can then open.
+WIA images and RVZ images with bzip2 or LZMA are not supported. Dolphin can convert them to ISO or extract the TGC file that contains the ROM, which GCIE can then open.
 
 ## Web app
 **<https://spodi.github.io/GCIE/>**
 
-The web app runs in the browser and requires no installation. It finds, verifies and saves the ROMs of an image and shows all its files, which can be saved individually or as a ZIP of a whole folder. TGC images and RARC archives can be opened as well. The image is only read locally and never uploaded. The web app is still in development.
+The web app runs in the browser and requires no installation. It finds, verifies and saves the ROMs of an image and shows all its files, which can be saved individually or as a ZIP of a whole folder. TGC images and RARC archives can be opened as well. The image is only read locally and never uploaded. Files of compressed images are decompressed in the memory of the browser, so saving a whole disc as a ZIP can need more than 1 GB of it. The web app is still in development.
 
 ## Download
 The archives are available on the [releases page](https://github.com/Spodi/GCIE/releases).
