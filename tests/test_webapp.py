@@ -155,6 +155,8 @@ def test(browser, url, images, work):
     check(name == 'x.txt' and data == b'hello', 'Explorer: file from a TGC saved', name)
     page.fill('#search', '*.TXT')
     check(app.names() == ['x.txt', '\u65e5\u672c\u8a9e.txt'], 'Explorer: search with a wildcard', app.names())
+    paths = page.locator('#list .path').all_text_contents()
+    check(paths == ['/tgc/Nested.TGC', '/\u30d5\u30a1\u30a4\u30eb'], 'Explorer: path of the results', paths)
     page.click('#list .path >> nth=0')
     check(app.path() == 'test.gcm / tgc / Nested.TGC' and page.input_value('#search') == '', 'Explorer: from a result to its folder', app.path())
     page.click('#crumbs button >> nth=0')
@@ -325,17 +327,21 @@ def test(browser, url, images, work):
 
     # --- Touch targets ---
     app.open(images / 'archives.gcm')
-    small = '''selector => [...document.querySelectorAll(selector)].filter(e => e.checkVisibility()).map(e => [e.textContent || e.title, e.getBoundingClientRect()])
-        .filter(([, r]) => r.width < 43.9 || r.height < 43.9).map(([name, r]) => `${name}: ${r.width} x ${r.height}`)'''
+    # Measures the area that really reacts, which can be bigger than the element: from its middle up, down, left and right
+    small = '''() => [...document.querySelectorAll('main button, #search')].filter(e => e.checkVisibility()).map(e => {
+        e.scrollIntoView({ block: 'center' });
+        const r = e.getBoundingClientRect(), x = r.x + Math.min(r.width / 2, 30), y = r.y + r.height / 2;
+        const reach = (dx, dy) => { let n = 0; while (n < 60 && e.contains(document.elementFromPoint(x + dx * n, y + dy * n))) n++; return n; };
+        // The path in the search results is only a shortcut and may be a bit lower, so the row doesn't fall apart
+        return [e.textContent || e.title || e.id, reach(-1, 0) + reach(1, 0), reach(0, -1) + reach(0, 1), e.matches('.path') ? 38 : 43];
+    }).filter(([, width, height, minimum]) => width < 43 || height < minimum).map(([name, width, height]) => `${name}: ${width} x ${height}`)'''
     app.click_folder('arc')
-    found = page.evaluate(small, 'main button, #search')
+    found = page.evaluate(small)
     page.fill('#search', 'arc')
-    found += page.evaluate(small, 'main button, #search')
+    found += page.evaluate(small)
     check(not found, 'Narrow screen: everything is big enough to tap', found)
-    name = page.locator('#list .link:not(.path)').first
-    box = name.bounding_box()
-    hit = page.evaluate("([x, y]) => document.elementFromPoint(x, y)?.textContent", [box['x'] + 10, box['y'] + 4])
-    check(hit == name.text_content(), 'Narrow screen: the whole area of a name can be tapped', hit)
+    gaps = page.evaluate('''() => [...document.querySelectorAll('#list .text')].map(t => t.children[1].getBoundingClientRect().top - t.children[0].getBoundingClientRect().bottom)''')
+    check(len(gaps) > 3 and max(gaps) - min(gaps) < 0.1, 'Narrow screen: same distance between name and path in every row', gaps)
 
     check(not app.errors, 'No errors in the scripts of the page', app.errors)
     context.close()

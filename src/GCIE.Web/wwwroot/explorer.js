@@ -276,7 +276,7 @@ function listRow(node, withPath) {
     if (canOpen) label.onclick = node.kind === 'A' ? () => openArchive(node) : () => { expand(node, true); select(node); };
     text.append(label);
     if (withPath) {
-        const path = element('button', 'link path', pathOf(node.parent).slice(1).map(n => n.name).join(' / ') || root.name);
+        const path = element('button', 'link path', '/' + pathOf(node.parent).slice(1).map(n => n.name).join('/'));
         path.setAttribute('aria-label', `Open folder ${path.textContent}`);
         path.onclick = () => select(node.parent);
         text.append(path);

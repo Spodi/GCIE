@@ -40,7 +40,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .small { padding: .2rem .8rem; font-size: .875rem; }
 .link { text-align: left; }
 .link:hover { text-decoration: underline; }
-.entry .link:not(.path) { color: var(--accent); }
+.entry .link { color: var(--accent); }
 [hidden] { display: none !important; }
 .hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -96,7 +96,9 @@ tbody tr:hover { background: var(--hover); }
 .entry { display: flex; gap: .6rem; align-items: flex-start; min-height: 1.9rem; }
 .entry .icon { margin-top: .35rem; }
 .entry .text { padding-top: .2rem; }
-.entry .path, .note { display: block; font-size: .8rem; color: var(--dim); }
+.entry .path, .note { display: block; font-size: .8rem; }
+.entry .path { min-width: 2rem; }
+.note { color: var(--dim); line-height: 1.35; }
 .note.bad { color: var(--bad); }
 .size { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .action { width: 1%; padding-left: 0; }
@@ -126,10 +128,14 @@ a { color: var(--accent); }
   #crumbs button, .entry .link { min-width: 44px; }
   .tool { padding: .75rem; }
   .node { min-height: 44px; }
-  /* The rows are high enough already. The names only take up the free space above and below them, without moving anything. */
-  .entry .link { padding-block: .65rem; margin-block: -.65rem; }
-  .entry .link:not(:last-child) { margin-bottom: 0; }
-  .entry .link.path { margin-top: 0; padding-block: .8rem; }
+  /* Name, path and note have the same distance in every row, no matter what can be tapped */
+  .entry .text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap); --gap: .5rem; }
+  /* What can be tapped is bigger than its text, without moving anything: up to the edge of the row and to the middle of the gap */
+  .entry .link { position: relative; }
+  .entry .link::before { content: ""; position: absolute; inset: -.65rem 0; }
+  .entry .link:not(:last-child)::before { inset-block: -.85rem calc(var(--gap) / -2); }
+  .entry .link.path::before { inset-block: calc(var(--gap) / -2) -1.1rem; }
+  tr:has(.path) td { padding-block: .7rem 1.1rem; }
   #crumbs li { display: flex; align-items: center; }
 }
 </style>
