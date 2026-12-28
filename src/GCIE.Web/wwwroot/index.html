@@ -100,7 +100,11 @@ tbody tr:hover { background: var(--hover); }
 .note.bad { color: var(--bad); }
 .size { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .action { width: 1%; padding-left: 0; }
-.action button { width: 100%; }
+.stroke { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.with-icon { display: inline-flex; gap: .5rem; align-items: center; }
+.tool { display: block; margin-left: auto; padding: .3rem; border-radius: 8px; color: var(--accent); }
+.tool .icon { display: block; }
+.tool:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 button:disabled { opacity: .5; cursor: default; }
 #zip-folder { min-height: 44px; }
 #container-hint, #search-hint { font-size: .875rem; }
@@ -113,13 +117,25 @@ footer { margin-top: 2.5rem; font-size: .875rem; }
 a { color: var(--accent); }
 @media (max-width: 30rem) { .rom { flex-direction: column; align-items: stretch; } }
 /* No room for two columns: the folders are also in the list, and the path leads back */
-@media (max-width: 45rem) { .panes { grid-template-columns: minmax(0, 1fr); } #tree { display: none; } td { padding: .4rem .75rem; } .small { min-height: 40px; }
+@media (max-width: 45rem) { .panes { grid-template-columns: minmax(0, 1fr); } #tree { display: none; } td { padding: .4rem .75rem; }
   .action { padding-left: 0; } #search { flex: 1 1 100%; } }
 @media (prefers-reduced-motion: reduce) { main { transition: none; } }
+/* Touch screens: everything that can be tapped is at least 44 pixels high and wide, as recommended by WCAG (2.5.5) and Apple */
+@media (max-width: 45rem), (pointer: coarse) {
+  .small, #crumbs button, th button, #zip-cancel { min-height: 44px; }
+  #crumbs button, .entry .link { min-width: 44px; }
+  .tool { padding: .75rem; }
+  .node { min-height: 44px; }
+  /* The rows are high enough already. The names only take up the free space above and below them, without moving anything. */
+  .entry .link { padding-block: .65rem; margin-block: -.65rem; }
+  .entry .link:not(:last-child) { margin-bottom: 0; }
+  .entry .link.path { margin-top: 0; padding-block: .8rem; }
+  #crumbs li { display: flex; align-items: center; }
+}
 </style>
 </head>
 <body>
-<!-- Icons of the explorer by kind: folder, TGC (a folder with a disc in front of it), archive (a box), file. Drawn in the text color of their CSS. -->
+<!-- Icons for saving a file and a folder, and of the explorer by kind: folder, TGC (a folder with a disc in front of it), archive (a box), file. Drawn in the text color of their CSS. -->
 <svg class="hidden-text" aria-hidden="true">
   <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><path fill="#fff" d="M0 0h16v16H0z"/><circle cx="10.6" cy="10.4" r="5.4"/></mask>
   <mask id="disc" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16"><circle cx="10.6" cy="10.4" r="4.6" fill="#fff"/>
@@ -128,6 +144,8 @@ a { color: var(--accent); }
   <symbol id="icon-T" viewBox="0 0 16 16"><circle cx="10.6" cy="10.4" r="4.6" mask="url(#disc)"/>
     <path mask="url(#gap)" d="M1 3.3A1.3 1.3 0 0 1 2.3 2h3l1.5 1.8h5.4A1.3 1.3 0 0 1 13.5 5.1v5.6a1.3 1.3 0 0 1-1.3 1.3H2.3A1.3 1.3 0 0 1 1 10.7z"/></symbol>
   <symbol id="icon-A" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M2.5 2.5h11A1 1 0 0 1 14.5 3.5v2a.5.5 0 0 1-.5.5H2a.5.5 0 0 1-.5-.5v-2A1 1 0 0 1 2.5 2.5zM2.5 7h11v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM6 8.5V10h4V8.5z"/></symbol>
+  <symbol id="icon-save" viewBox="0 0 16 16"><path class="stroke" d="M8 1.75V10M4.6 6.6 8 10l3.4-3.4M2.5 11.25V13a1.25 1.25 0 0 0 1.25 1.25h8.5A1.25 1.25 0 0 0 13.5 13v-1.75"/></symbol>
+  <symbol id="icon-save-folder" viewBox="0 0 16 16"><path class="stroke" d="M1.75 12.2V4A1.25 1.25 0 0 1 3 2.75h3.2L7.8 4.5H13a1.25 1.25 0 0 1 1.25 1.25v6.45A1.25 1.25 0 0 1 13 13.45H3a1.25 1.25 0 0 1-1.25-1.25zM8 6.6v4.2M6.2 9 8 10.8 9.8 9"/></symbol>
   <symbol id="icon-F" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4.5 1.5A1.5 1.5 0 0 0 3 3v10a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 13 13V5.5l-4-4zM8.5 3l3 3h-3z"/></symbol>
 </svg>
 <main>
@@ -154,7 +172,7 @@ a { color: var(--accent); }
     <div id="explorer" role="tabpanel" aria-labelledby="tab-explorer" hidden>
       <div class="bar">
         <nav aria-label="Path"><ol id="crumbs"></ol></nav>
-        <button id="zip-folder" class="small zip">Save folder as ZIP</button>
+        <button id="zip-folder" class="small zip with-icon"><svg class="icon" aria-hidden="true"><use href="#icon-save-folder"/></svg>Save folder as ZIP</button>
         <input id="search" type="search" placeholder="Search the image, e.g. *.thp" aria-label="Search the image" autocomplete="off" spellcheck="false">
       </div>
       <div class="panes">

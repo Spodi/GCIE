@@ -1,5 +1,5 @@
 // The tab "Explore image": folders on the left, the content of the selected one on the right.
-import { $, element, formatSize, incomplete, save } from './page.js';
+import { $, element, formatSize, icon, incomplete, save } from './page.js';
 import { createZip, safeName } from './zip.js';
 
 const maxRows = 500;
@@ -105,16 +105,6 @@ const pathOf = node => {
     for (let n = node; n; n = n.parent) path.unshift(n);
     return path;
 };
-
-function icon(kind) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', `icon ${kind}`);
-    svg.setAttribute('aria-hidden', 'true');
-    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    use.setAttribute('href', `#icon-${kind}`); // see index.html
-    svg.append(use);
-    return svg;
-}
 
 // --- Tree (folders and TGCs only). The items of a folder are created when it is expanded for the first time. ---
 const foldersOf = node => (node.folders ??= node.children.filter(n => n.children).sort((a, b) => collator.compare(a.name, b.name)));
@@ -310,21 +300,29 @@ function listRow(node, withPath) {
     const action = element('td', 'action');
     if (node.kind !== 'D' && !node.broken) {
         const target = node.target ?? node.name;
-        const button = element('button', 'small', 'Save');
-        button.setAttribute('aria-label', `Save ${target}`);
-        if (node.target) button.title = `Saved as ${target}, matching its byte order`;
+        const button = iconButton('save', `Save ${target}`);
+        if (node.target) button.title = `Save as ${target}, matching its byte order`;
         button.onclick = () => save(dataOf(node), target);
         action.append(button);
     }
     if (node.kind === 'D' && node.children.length > 0) {
-        const button = element('button', 'small zip', 'ZIP');
-        button.setAttribute('aria-label', `Save folder ${node.name} as ZIP`);
+        const button = iconButton('save-folder', `Save folder ${node.name} as ZIP`);
+        button.classList.add('zip');
         button.disabled = !!zip;
         button.onclick = () => saveZip(node);
         action.append(button);
     }
     row.append(name, size, action);
     return row;
+}
+
+/** A button without text. Its label is also shown as tooltip. */
+function iconButton(symbol, label) {
+    const button = element('button', 'tool');
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.append(icon(symbol));
+    return button;
 }
 
 // --- Folders as ZIP ---

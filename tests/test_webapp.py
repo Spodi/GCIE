@@ -144,13 +144,14 @@ def test(browser, url, images, work):
     app.click_folder('tgc')
     check('Not readable as TGC' in page.text_content('#list tr:has-text("broken.tgc")'), 'Explorer: reason why a .tgc is not readable')
     app.click_folder('Nested.TGC')
+    check(page.get_attribute('#list tr:has-text("x.txt") .tool', 'title') == 'Save x.txt', 'Explorer: tooltip of the icon to save a file')
     app.click_folder('deep.tgc')
     check(app.path() == 'test.gcm / tgc / Nested.TGC / deep.tgc' and app.names() == ['urazlp_f.n64'], 'Explorer: nested TGC', app.path())
     check(page.text_content('#tree [aria-selected="true"] > .node').strip() == 'deep.tgc', 'Explorer: folder selected in the tree')
     page.go_back()
     page.wait_for_function("document.querySelectorAll('#crumbs li').length === 3")
     check(app.path() == 'test.gcm / tgc / Nested.TGC', 'Explorer: back button of the browser', app.path())
-    name, data = app.save(page.locator('#list tr', has_text='x.txt').locator('.small'))
+    name, data = app.save(page.locator('#list tr', has_text='x.txt').locator('.tool'))
     check(name == 'x.txt' and data == b'hello', 'Explorer: file from a TGC saved', name)
     page.fill('#search', '*.TXT')
     check(app.names() == ['x.txt', '\u65e5\u672c\u8a9e.txt'], 'Explorer: search with a wildcard', app.names())
@@ -159,7 +160,7 @@ def test(browser, url, images, work):
     page.click('#crumbs button >> nth=0')
     page.click('#sort-size')
     check(app.names()[2:] == ['opening.bnr', 'zelda2e.n64'], 'Explorer: sorted by size', app.names())
-    name, data = app.save(page.locator('#list tr', has_text='zelda2e').locator('.small'))
+    name, data = app.save(page.locator('#list tr', has_text='zelda2e').locator('.tool'))
     check(name == 'zelda2e.z64' and data == rom, 'Explorer: ROM saved with the extension of its byte order', name)
     page.focus('#tree li[tabindex="0"]')
     for key in ('Home', 'ArrowDown', 'Enter'):
@@ -173,7 +174,7 @@ def test(browser, url, images, work):
                                                    '\u30d5\u30a1\u30a4\u30eb/\u65e5\u672c\u8a9e.txt'], 'ZIP: whole image', (name, list(files)))
     check(files.get('zelda2e.z64') == rom and all(data in image for data in files.values()), 'ZIP: files without changes')
     check(files.get('tgc/zelda.tgc', b'')[:4] == b'\xae\x0f\x38\xa2' and page.is_visible('#container-hint'), 'ZIP: TGC as a file, with a hint')
-    name, files = app.save_zip(page.locator('#list tr', has_text='\u30d5\u30a1\u30a4\u30eb').locator('.small'))
+    name, files = app.save_zip(page.locator('#list tr', has_text='\u30d5\u30a1\u30a4\u30eb').locator('.tool'))
     check(name == '\u30d5\u30a1\u30a4\u30eb.zip' and list(files) == ['\u65e5\u672c\u8a9e.txt'], 'ZIP: folder from the list', (name, list(files)))
     app.click_folder('tgc')
     app.click_folder('Nested.TGC')
@@ -203,7 +204,7 @@ def test(browser, url, images, work):
         page.wait_for_function("document.querySelectorAll('#crumbs li').length === 3")
         check(app.path() == f'archives.gcm / arc / {archive}' and app.names() == ['empty', 'sub', 'nothing.bin', 'text.txt'],
               f'Archive: {archive} opened', (app.path(), app.names()))
-        _, data = app.save(page.locator('#list tr', has_text='text.txt').locator('.small'))
+        _, data = app.save(page.locator('#list tr', has_text='text.txt').locator('.tool'))
         check(data == text, f'Archive: file from {archive} saved')
         name, files = app.save_zip(page.locator('#zip-folder'))
         check(name == archive.split('.')[0] + '.zip' and files.get('text.txt') == text and len(files) == 5, f'Archive: content of {archive} as ZIP', (name, list(files)))
@@ -246,7 +247,7 @@ def test(browser, url, images, work):
         app.click_folder('sub')
         page.go_back()
         page.wait_for_function("document.querySelectorAll('#crumbs li').length === 1")
-        _, data = app.save(page.locator('#list tr', has_text='text.txt').locator('.small'))
+        _, data = app.save(page.locator('#list tr', has_text='text.txt').locator('.tool'))
         check(data == text, f'Single archive: file from {archive} saved')
 
     # --- Other files ---
@@ -321,6 +322,20 @@ def test(browser, url, images, work):
     app.start()
     app.open(rom_file)
     check('only allows this on HTTPS pages' in app.matches()[0] and not github.requests, 'No SHA1 without HTTPS: message', app.matches())
+
+    # --- Touch targets ---
+    app.open(images / 'archives.gcm')
+    small = '''selector => [...document.querySelectorAll(selector)].filter(e => e.checkVisibility()).map(e => [e.textContent || e.title, e.getBoundingClientRect()])
+        .filter(([, r]) => r.width < 43.9 || r.height < 43.9).map(([name, r]) => `${name}: ${r.width} x ${r.height}`)'''
+    app.click_folder('arc')
+    found = page.evaluate(small, 'main button, #search')
+    page.fill('#search', 'arc')
+    found += page.evaluate(small, 'main button, #search')
+    check(not found, 'Narrow screen: everything is big enough to tap', found)
+    name = page.locator('#list .link:not(.path)').first
+    box = name.bounding_box()
+    hit = page.evaluate("([x, y]) => document.elementFromPoint(x, y)?.textContent", [box['x'] + 10, box['y'] + 4])
+    check(hit == name.text_content(), 'Narrow screen: the whole area of a name can be tapped', hit)
 
     check(not app.errors, 'No errors in the scripts of the page', app.errors)
     context.close()

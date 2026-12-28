@@ -1,4 +1,4 @@
-import { $, element, formatSize, incomplete, save } from './page.js';
+import { $, element, formatSize, icon, incomplete, save } from './page.js';
 import * as explorer from './explorer.js';
 
 // --- Calls into the worker ---
@@ -146,7 +146,8 @@ function addRom(rom, file, canSave) {
         return async () => {};
     }
     if (canSave) {
-        const button = element('button', '', 'Save');
+        const button = element('button', 'with-icon');
+        button.append(icon('save'), 'Save');
         button.setAttribute('aria-label', `Save ${rom.Name}`);
         button.onclick = () => save(blob, rom.Name);
         row.append(button);
