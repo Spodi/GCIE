@@ -123,7 +123,7 @@ namespace GCIE
             catch (Exception e)
             {
                 // A warning, not an error: a failed update is not an error of the check, the old list is used then.
-                log.Warning("Could not get the latest release of " + repo + " from GitHub: " + Errors.GetInnerMessage(e));
+                log.Warning("Could not get the latest release of " + repo + " from GitHub. " + Errors.GetInnerMessage(e));
                 return null;
             }
 
@@ -136,7 +136,7 @@ namespace GCIE
             }
             catch (Exception e)
             {
-                log.Verbose("Could not download the list of supported ROMs of release " + latestTag + " of " + repo + ": " + Errors.GetInnerMessage(e));
+                log.Verbose("Could not download the list of supported ROMs of release " + latestTag + " of " + repo + ". " + Errors.GetInnerMessage(e));
             }
 
             if (content == null || content.Count == 0)
@@ -149,7 +149,7 @@ namespace GCIE
                 }
                 catch (Exception e)
                 {
-                    log.Verbose("Could not download the list of supported ROMs of the default branch of " + repo + ": " + Errors.GetInnerMessage(e));
+                    log.Verbose("Could not download the list of supported ROMs of the default branch of " + repo + ". " + Errors.GetInnerMessage(e));
                 }
             }
             return content;

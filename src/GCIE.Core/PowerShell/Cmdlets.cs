@@ -97,7 +97,11 @@ namespace GCIE.PowerShell
                 }
                 catch (Exception e)
                 {
-                    WriteError(new ErrorRecord(e, "GCIE.ExportFailed", ErrorCategory.WriteError, entry));
+                    WriteError(new ErrorRecord(e, "GCIE.ExportFailed", ErrorCategory.WriteError, entry)
+                {
+                    // Shown instead of the message of the exception, which doesn't always name the file
+                    ErrorDetails = new ErrorDetails("Could not extract \"" + entry.FullName + "\". " + Errors.GetInnerMessage(e)),
+                });
                 }
             }
         }
@@ -161,7 +165,7 @@ namespace GCIE.PowerShell
             }
             if (!found)
             {
-                WriteError(new ErrorRecord(new InvalidDataException("Could not find any supported OoT, MQ or MM ROM in \"" + System.IO.Path.GetFileName(path) + "\"."),
+                WriteError(new ErrorRecord(new InvalidDataException("No supported Ocarina of Time, Master Quest or Majora's Mask ROM found in \"" + System.IO.Path.GetFileName(path) + "\"."),
                     "GCIE.NoRomFound", ErrorCategory.ObjectNotFound, path));
             }
         }

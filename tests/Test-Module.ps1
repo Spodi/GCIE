@@ -110,6 +110,14 @@ try {
         Assert ($help.Synopsis -notmatch '^\s*\S+\s+\[' -and $help.Synopsis.Length -gt 10 -and $exampleCount -ge 1) "Get-Help $($command): synopsis and $exampleCount example(s)"
     }
 
+    # Cut off in the middle of the last file
+    $cut = Join-Path $WorkFolder 'cut.gcm'
+    $imageBytes = [System.IO.File]::ReadAllBytes((Join-Path $ImageFolder 'test.gcm'))
+    [System.IO.File]::WriteAllBytes($cut, [byte[]]$imageBytes[0..($imageBytes.Length - 3000)])
+    $exportError = $null
+    Get-GCFile $cut -Filter '*zelda2e.n64' -WarningAction SilentlyContinue | Export-GCFile -Destination $WorkFolder -Force -ErrorAction SilentlyContinue -ErrorVariable exportError
+    Assert ("$exportError" -eq 'Could not extract "/zelda2e.n64". Part of this file is missing from the image.') "Export-GCFile: incomplete file reported ($exportError)"
+
     # --- RARC archives, Yaz0 and Yay0 (only in the library so far, not used by the cmdlets) ---
     $plain = New-Object GC.RARC (Join-Path $ImageFolder 'plain.arc')
     $packed = New-Object GC.RARC (Join-Path $ImageFolder 'packed.szs')

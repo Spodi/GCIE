@@ -281,7 +281,7 @@ try {
 
         # A file name alone is not found (not in the root), the full path is suggested. Exit code 1 if nothing was found.
         $r = Invoke-Program $gcie @($image, '-LiteralExtract', 'zlp_f.n64', '-NoPause', '-NoUpdate', '-Destination', (Join-Path $work 'out9'))
-        Assert ($r.ExitCode -eq 1 -and ($r.Err -join ' ') -like '*Not found in the image: "/zlp_f.n64". Did you mean "/tgc/zelda.tgc/zlp_f.n64"?*') '-LiteralExtract: missing path, full path suggested, exit code 1'
+        Assert ($r.ExitCode -eq 1 -and ($r.Err -join ' ') -like '*Not found: "/zlp_f.n64". Did you mean "/tgc/zelda.tgc/zlp_f.n64"?*') '-LiteralExtract: missing path, full path suggested, exit code 1'
 
         # A leading ./ (or .\) is removed
         $out13 = Join-Path $work 'out13'
@@ -357,7 +357,7 @@ try {
         $damaged = Join-Path $work 'damaged.szs'
         [System.IO.File]::WriteAllBytes($damaged, [byte[]]([System.IO.File]::ReadAllBytes((Join-Path $images 'packed.szs'))[0..300]))
         $r = Invoke-Program $gcie @($damaged, '-Extract', '.', '-NoPause', '-NoUpdate', '-Destination', (Join-Path $work 'outDamaged'))
-        Assert ($r.ExitCode -eq 1 -and ($r.Err -join ' ') -like '*Unexpected end of the Yaz0 data*') '-Extract: damaged RARC archive reported, exit code 1'
+        Assert ($r.ExitCode -eq 1 -and ($r.Err -join ' ') -like '*Could not read the archive "damaged.szs". The Yaz0 data is *') '-Extract: damaged RARC archive reported, exit code 1'
 
         if ($Online) {
             # Only reported: a failure here is no error of the build (rate limits, GitHub down, ...)

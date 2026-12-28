@@ -15,7 +15,7 @@ worker.onmessage = e => {
     pending.delete(e.data.id);
     if (e.data.error !== undefined) call.reject(new Error(e.data.error)); else call.resolve(e.data.result);
 };
-worker.onerror = e => markFailed(new Error('Could not start GCIE' + (e.message ? ': ' + e.message : '.')));
+worker.onerror = e => markFailed(new Error('Could not start GCIE.' + (e.message ? ' ' + e.message : '')));
 async function call(command, args) {
     await ready;
     return new Promise((resolve, reject) => {

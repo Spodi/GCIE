@@ -22,13 +22,13 @@ export function createZip(entries, onProgress) {
         const encoder = new TextEncoder();
         const names = entries.map(e => encoder.encode(e.path));
         const overhead = names.reduce((sum, n) => sum + 30 + 46 + 2 * n.length, 22);
-        if (entries.length > maxCount || total + overhead > maxSize) throw new Error('This is too much for one ZIP file (4 GB or 65535 files).');
+        if (entries.length > maxCount || total + overhead > maxSize) throw new Error('Too much for one ZIP file. The limit is 4 GB or 65535 files.');
         worker.onmessage = e => {
             if (e.data.error) reject(new Error(e.data.error));
             else if (e.data.crcs) resolve(build(entries, names, e.data.crcs));
             else onProgress(e.data.done / total);
         };
-        worker.onerror = e => reject(new Error('Could not create the ZIP' + (e.message ? `: ${e.message}` : '.')));
+        worker.onerror = e => reject(new Error('Could not create the ZIP.' + (e.message ? ` ${e.message}` : '')));
         const sources = [...new Set(entries.map(e => e.source))];
         const numbers = new Map(sources.map((source, i) => [source, i]));
         worker.postMessage({ sources, parts: entries.map(e => [numbers.get(e.source), e.offset, e.size]) });

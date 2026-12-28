@@ -40,7 +40,7 @@ self.onmessage = async e => {
                     data = new Uint8Array(await sources[source].slice(position, position + windowSize).arrayBuffer());
                     dataStart = position;
                     dataSource = source;
-                    if (data.length === 0) throw new Error('Unexpected end of the image.');
+                    if (data.length === 0) throw new Error('Part of it is missing.');
                 }
                 const end = Math.min(offset + size, dataStart + data.length);
                 crc = update(crc, data, position - dataStart, end - dataStart);
@@ -55,6 +55,6 @@ self.onmessage = async e => {
         }
         self.postMessage({ crcs });
     } catch (error) {
-        self.postMessage({ error: `The image could not be read: ${error.message}` });
+        self.postMessage({ error: `Could not read the image. ${error.message}` });
     }
 };

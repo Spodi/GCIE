@@ -38,7 +38,7 @@ function addEntries(entries, top, source) {
     for (const [parent, kind, name, size, offset, target, error, compression] of entries) {
         const node = {
             id: all.length, kind, name, size, offset, target, source, compression,
-            error: error && `Not readable as TGC: ${error.split('\n')[0]}`,
+            error: error && `Not readable as TGC. ${error}`,
             parent: parent < 0 ? top : all[first + parent], children: kind === 'D' || kind === 'T' ? [] : null
         };
         // Offset and size come from the image. An empty file has no data, so its offset doesn't matter.
@@ -64,7 +64,7 @@ async function openArchive(node) {
         } catch (error) {
             // Only a file after all. It can still be saved.
             node.kind = 'F';
-            node.error = `Could not be opened: ${error.message}`;
+            node.error = `Could not be opened. ${error.message}`;
         }
         node.loading = false;
         if (images !== root) return; // another image was opened

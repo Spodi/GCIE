@@ -161,14 +161,14 @@ namespace GC
             stream.Seek(fstOffset, SeekOrigin.Begin);
             if (StreamUtil.ReadBlock(stream, buffer, FSEntryRaw.Length) < FSEntryRaw.Length)
             {
-                throw new EndOfStreamException("Unexpected end of file while reading the file system table. The image may be truncated.");
+                throw new EndOfStreamException("The image is incomplete or damaged: it ends within the file table.");
             }
             uint entryCount = new RootEntry(buffer).EntryCount;
             // The entry table (12 bytes per entry, root included) has to fit into the FST. Checking this first
             // avoids reading garbage for a corrupt entry count.
             if (entryCount < 1 || (long)entryCount * FSEntryRaw.Length > fstSize)
             {
-                throw new InvalidDataException("The file table (FST) of the image is damaged: " + entryCount + " entries do not fit into the FST size of " + fstSize + " bytes.");
+                throw new InvalidDataException("The file table is damaged: " + entryCount + " entries don't fit into its size of " + fstSize + " bytes.");
             }
 
             List<FSEntry> entries = new List<FSEntry>((int)entryCount - 1);
@@ -178,7 +178,7 @@ namespace GC
             {
                 if (StreamUtil.ReadBlock(stream, buffer, FSEntryRaw.Length) != FSEntryRaw.Length)
                 {
-                    throw new EndOfStreamException("Unexpected end of file while reading the file system table.");
+                    throw new EndOfStreamException("The image is incomplete or damaged: it ends within the file table.");
                 }
                 while (dirStack.Count > 0 && i >= dirStack.Peek().Value)
                 {
@@ -188,7 +188,7 @@ namespace GC
                 byte flag = buffer[0];
                 if (flag > 1)
                 {
-                    throw new InvalidDataException("The file table (FST) of the image is damaged: entry " + i + " has an unknown type flag (" + flag + ").");
+                    throw new InvalidDataException("The file table is damaged: entry " + i + " has the unknown type " + flag + ".");
                 }
                 FSEntry entry;
                 if (flag == (byte)FSEntryType.Directory)
@@ -226,7 +226,7 @@ namespace GC
                 int start = (int)entry.NameOffsetIntoStringTable;
                 if (start > stringTable.Length)
                 {
-                    throw new InvalidDataException("The file table (FST) of the image is damaged: the name of entry " + entry.Index + " points outside of the string table.");
+                    throw new InvalidDataException("The file table is damaged: the name of entry " + entry.Index + " is outside of the name table.");
                 }
                 int end = Array.IndexOf(stringTable, (byte)0, start);
                 if (end < 0)
@@ -237,7 +237,7 @@ namespace GC
 
                 if (!dirPath.TryGetValue(entry.ParentDirIndex, out string relativePath))
                 {
-                    throw new InvalidDataException("The file table (FST) of the image is damaged: the parent directory of entry " + entry.Index + " does not come before it.");
+                    throw new InvalidDataException("The file table is damaged: the folder of entry " + entry.Index + " doesn't come before it.");
                 }
                 entry.RelativePath = relativePath;
                 if (entry is DirectoryEntry)
@@ -339,7 +339,7 @@ namespace GC
         {
             if (!StreamUtil.HasPath(ImagePath))
             {
-                throw new InvalidOperationException("The path of the image is unknown (\"" + ImagePath + "\"). This happens if the entries were read from a stream without a file name. Use the overload that takes an open stream.");
+                throw new InvalidOperationException("The path of the image that contains \"" + FullName + "\" is unknown. Use the overload that takes an open stream.");
             }
             using (FileStream stream = StreamUtil.OpenRead(ImagePath))
             {
@@ -386,7 +386,7 @@ namespace GC
                         int n = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
                         if (n <= 0)
                         {
-                            throw new EndOfStreamException("Unexpected end of image while reading \"" + FullName + "\". The image may be truncated.");
+                            throw new EndOfStreamException("Part of this file is missing from the image.");
                         }
                         write.Write(buffer, 0, n);
                         remaining -= n;

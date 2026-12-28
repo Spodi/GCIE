@@ -199,7 +199,7 @@ namespace GC
             // Checked first, so a damaged size can't reserve gigabytes of memory
             if (offset + size > stream.Length)
             {
-                throw new EndOfStreamException("Unexpected end of image while reading \"" + name + "\". The image may be truncated.");
+                throw new EndOfStreamException("Part of \"" + name + "\" is missing from the image.");
             }
             if (size > int.MaxValue / 2)
             {
@@ -209,7 +209,7 @@ namespace GC
             stream.Seek(offset, SeekOrigin.Begin);
             if (StreamUtil.ReadBlock(stream, result, result.Length) != result.Length)
             {
-                throw new EndOfStreamException("Unexpected end of image while reading \"" + name + "\".");
+                throw new EndOfStreamException("Part of \"" + name + "\" is missing from the image.");
             }
             return result;
         }
@@ -252,7 +252,7 @@ namespace GC
             namesEnd = namesOffset + namesSize;
             if (nodeCount == 0)
             {
-                throw new InvalidDataException("The RARC archive is damaged: it has no folders.");
+                throw new InvalidDataException("The archive is damaged: it has no folders.");
             }
 
             List<RARCEntry> result = new List<RARCEntry>();
@@ -267,7 +267,7 @@ namespace GC
             long offset = TablesOffset + (long)BigEndian.ReadUInt32(data, field);
             if (offset + (long)count * length > data.Length)
             {
-                throw new InvalidDataException("The RARC archive is damaged or incomplete: one of its tables is outside of the file.");
+                throw new InvalidDataException("The archive is damaged or incomplete: one of its tables is outside of the file.");
             }
             return offset;
         }
@@ -281,7 +281,7 @@ namespace GC
             // Every folder has exactly one parent. Without this check a damaged archive could contain itself.
             if (node >= visited.Length || visited[node] || depth > MaxDepth)
             {
-                throw new InvalidDataException("The RARC archive is damaged: the folders \"" + path + "\" don't form a valid tree.");
+                throw new InvalidDataException("The archive is damaged: the folders \"" + path + "\" don't form a valid tree.");
             }
             visited[node] = true;
             int nodeOffset = (int)(nodesOffset + node * (long)NodeLength);
@@ -289,7 +289,7 @@ namespace GC
             uint first = BigEndian.ReadUInt32(data, nodeOffset + 0x0C);
             if ((long)first + count > entryCount)
             {
-                throw new InvalidDataException("The RARC archive is damaged: the folder \"" + path + "\" has more entries than the archive.");
+                throw new InvalidDataException("The archive is damaged: the folder \"" + path + "\" has more entries than the archive.");
             }
 
             for (int i = 0; i < count; i++)
@@ -328,7 +328,7 @@ namespace GC
             long start = namesOffset + offset;
             if (start >= namesEnd)
             {
-                throw new InvalidDataException("The RARC archive is damaged: a name points outside of the string table.");
+                throw new InvalidDataException("The archive is damaged: a name is outside of the name table.");
             }
             int end = Array.IndexOf(data, (byte)0, (int)start, (int)(namesEnd - start));
             return ShiftJis.GetString(data, (int)start, (int)((end < 0 ? namesEnd : end) - start));

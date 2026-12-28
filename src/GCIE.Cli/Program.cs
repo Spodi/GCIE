@@ -101,7 +101,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                     }
                     catch (FormatException e)
                     {
-                        Log.Error("Could not read the paths for -LiteralExtract from standard input: " + e.Message);
+                        Log.Error("Could not read the paths for -LiteralExtract from standard input. " + e.Message);
                         return 1;
                     }
                     literalExtract.RemoveAt(literalStdinIndex);
@@ -118,7 +118,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             {
                 // Unexpected error (the expected ones are handled where they happen). Reported like the others, so the
                 // pause still works instead of the program crashing.
-                Log.Error("Unexpected error: " + Errors.GetInnerMessage(e));
+                Log.Error("Unexpected error. " + Errors.GetInnerMessage(e));
                 Log.Verbose(e.ToString());
                 exitCode = 1;
             }
@@ -330,7 +330,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             }
             catch (Exception e)
             {
-                Log.Error("Could not read \"" + path + "\": " + Errors.GetInnerMessage(e));
+                Log.Error("Could not read \"" + path + "\". " + Errors.GetInnerMessage(e));
                 return false;
             }
 
@@ -367,7 +367,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 GetHashCheck().Add(fullPath, true);
                 return true;
             }
-            Log.Error("\"" + Path.GetFileName(fullPath) + "\" is neither a GameCube disc image (iso / gcm), nor a TGC file, nor a RARC archive, nor an N64 ROM.");
+            Log.Error("\"" + Path.GetFileName(fullPath) + "\" is not supported. GCIE reads GameCube images (ISO, GCM, TGC), RARC archives and N64 ROMs.");
             return false;
         }
 
@@ -403,7 +403,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             }
             catch (Exception e)
             {
-                Log.Error("Error while reading the archive \"" + fileInfo.Name + "\": " + Errors.GetInnerMessage(e));
+                Log.Error("Could not read the archive \"" + fileInfo.Name + "\". " + Errors.GetInnerMessage(e));
                 imageError = true;
                 return;
             }
@@ -472,7 +472,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 }
                 catch (Exception e)
                 {
-                    Log.Error("Error while reading the image \"" + fileInfo.Name + "\": " + Errors.GetInnerMessage(e));
+                    Log.Error("Could not read the image \"" + fileInfo.Name + "\". " + Errors.GetInnerMessage(e));
                     imageError = true;
                     return;
                 }
@@ -485,12 +485,12 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 // otherwise its contents (e.g. the ROMs) are simply missing without any hint.
                 foreach (FileEntry entry in list.Where(e => e.LoadError != null))
                 {
-                    Log.Warning("Could not read \"" + entry.FullName + "\" as TGC, it is treated as a normal file: " + entry.LoadError);
+                    Log.Warning("Could not read \"" + entry.FullName + "\" as TGC. " + entry.LoadError + " It is treated as a normal file.");
                 }
 
                 if (!ListOrExtract(list, stream))
                 {
-                    Log.Error("Could not find any supported OoT, MQ or MM ROM in \"" + fileInfo.Name + "\".");
+                    Log.Error("No supported Ocarina of Time, Master Quest or Majora's Mask ROM found in \"" + fileInfo.Name + "\".");
                     imageError = true;
                 }
             }
@@ -512,7 +512,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 }
                 catch (Exception e)
                 {
-                    Log.Error("Could not create the output folder \"" + outDir + "\": " + Errors.GetInnerMessage(e));
+                    Log.Error("Could not create the output folder \"" + outDir + "\". " + Errors.GetInnerMessage(e));
                     imageError = true;
                     return true;
                 }
@@ -593,7 +593,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             }
             catch (Exception e)
             {
-                Log.Error("Could not write \"" + listPath + "\": " + Errors.GetInnerMessage(e));
+                Log.Error("Could not write \"" + listPath + "\". " + Errors.GetInnerMessage(e));
                 imageError = true;
             }
         }
@@ -681,7 +681,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             }
             catch (ArgumentException e)
             {
-                Log.Error("Invalid regular expression \"" + extract + "\": " + e.Message);
+                Log.Error("Invalid regular expression \"" + extract + "\". " + e.Message);
                 imageError = true;
                 return;
             }
@@ -730,7 +730,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             {
                 if (skipped.Count == 0)
                 {
-                    Log.Error("Could not find any file or path matching the regular expression \"" + extract + "\".");
+                    Log.Error("No file matches the regular expression \"" + extract + "\".");
                 }
                 // Nothing to extract
                 imageError = true;
@@ -784,7 +784,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             }
             if (selected.Count == 0)
             {
-                Log.Error("None of the given paths was found in the image.");
+                Log.Error("None of the given paths was found.");
                 imageError = true;
                 return;
             }
@@ -815,17 +815,17 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             string name = path.Substring(path.LastIndexOf('/') + 1);
             List<string> candidates = list.Where(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))
                 .Select(e => "\"" + e.FullName + "\"").ToList();
-            string message = "Not found in the image: \"" + path + "\".";
+            string message = "Not found: \"" + path + "\".";
             const int maxShown = 5;
             if (candidates.Count == 1)
             {
-                message += " Did you mean " + candidates[0] + "? -LiteralExtract expects the full path in the image.";
+                message += " Did you mean " + candidates[0] + "? -LiteralExtract expects the full path.";
             }
             else if (candidates.Count > 1)
             {
                 message += " Files with this name: " + string.Join(", ", candidates.Take(maxShown))
                     + (candidates.Count > maxShown ? " and " + (candidates.Count - maxShown) + " more" : "")
-                    + ". -LiteralExtract expects the full path in the image.";
+                    + ". -LiteralExtract expects the full path.";
             }
             return message;
         }
@@ -841,13 +841,13 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             List<string> paths = new List<string>();
             if (start.StartsWith("[", StringComparison.Ordinal))
             {
-                if (!(ParseJson(start, "the JSON array") is List<object> items))
+                if (!(ParseJson(start, "The JSON array") is List<object> items))
                 {
-                    throw new FormatException("the JSON array could not be read.");
+                    throw new FormatException("The JSON array could not be read.");
                 }
                 for (int i = 0; i < items.Count; i++)
                 {
-                    paths.Add(GetImagePath(items[i], "entry " + (i + 1)));
+                    paths.Add(GetImagePath(items[i], "Entry " + (i + 1)));
                 }
             }
             else if (start.StartsWith("{", StringComparison.Ordinal))
@@ -857,7 +857,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 {
                     if (lines[i].Trim().Length > 0)
                     {
-                        paths.Add(GetImagePath(ParseJson(lines[i], "line " + (i + 1)), "line " + (i + 1)));
+                        paths.Add(GetImagePath(ParseJson(lines[i], "Line " + (i + 1)), "Line " + (i + 1)));
                     }
                 }
             }
@@ -940,7 +940,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             }
             catch (Exception e)
             {
-                Log.Error("Could not extract \"" + entry.FullName + "\": " + Errors.GetInnerMessage(e));
+                Log.Error("Could not extract \"" + entry.FullName + "\". " + Errors.GetInnerMessage(e));
                 // Whether this is fatal is decided after all files were extracted (fatal if none was written)
                 imageError = true;
             }
@@ -1049,7 +1049,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             catch (AggregateException e)
             {
                 Receive();
-                log.Error("Error while checking the ROMs: " + Errors.GetInnerMessage(e));
+                log.Error("Could not check the ROMs. " + Errors.GetInnerMessage(e));
                 return new HashCheckSummary { InputsChecked = inputsChecked, Errors = errors + 1 };
             }
             Receive();

@@ -219,7 +219,7 @@ namespace N64
             stream.Seek(0, SeekOrigin.Begin);
             if (StreamUtil.ReadBlock(stream, buffer, Length) < Length)
             {
-                throw new EndOfStreamException("Unexpected end of file while reading the ROM header. The ROM may be truncated.");
+                throw new EndOfStreamException("The ROM is incomplete: it ends within its header.");
             }
             // The first 4 bytes are PI timing flags, not a magic number, and other values are valid (e.g. on replica carts),
             // so they are not checked in general. Only the byte-swapped (v64) and word-swapped (n64) forms of the common

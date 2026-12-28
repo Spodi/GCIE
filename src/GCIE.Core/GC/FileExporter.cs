@@ -167,7 +167,7 @@ namespace GC
         {
             if (!StreamUtil.HasPath(entry.ImagePath))
             {
-                throw new InvalidOperationException("The path of the image of \"" + entry.FullName + "\" is unknown. Use the overload that takes an open stream.");
+                throw new InvalidOperationException("The path of the image that contains \"" + entry.FullName + "\" is unknown. Use the overload that takes an open stream.");
             }
             if (!streams.TryGetValue(entry.ImagePath, out FileStream stream))
             {

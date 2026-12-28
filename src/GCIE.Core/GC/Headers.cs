@@ -89,11 +89,11 @@ namespace GC
             stream.Seek(0, SeekOrigin.Begin);
             if (StreamUtil.ReadBlock(stream, buffer, Length) < Length)
             {
-                throw new EndOfStreamException("Unexpected end of file while reading the disc header. The image may be truncated.");
+                throw new EndOfStreamException("The image is incomplete: it ends within the disc header.");
             }
             if (!ByteArrays.StartsWith(buffer, 0x1C, Magic))
             {
-                throw new InvalidDataException("This doesn't seem to be a GameCube disc, or its endianness is wrong.");
+                throw new InvalidDataException("This is not a GameCube disc.");
             }
             return new DiscHeader(buffer);
         }
@@ -178,14 +178,11 @@ namespace GC
             stream.Seek(fileOffset, SeekOrigin.Begin);
             if (StreamUtil.ReadBlock(stream, buffer, Length) < Length)
             {
-                throw new EndOfStreamException("Unexpected end of image while reading the TGC header at offset " + fileOffset + ". The image may be truncated.");
+                throw new EndOfStreamException("The image is incomplete or damaged: it ends within the TGC header.");
             }
             if (!ByteArrays.StartsWith(buffer, 0, Magic))
             {
-                throw new InvalidDataException("This doesn't seem to be a TGC file, or its endianness is wrong." + Environment.NewLine
-                    + "If you are sure this is a valid file, it is probably missing a TGC header." + Environment.NewLine
-                    + "Please report the name of the ROM this is from and its hash here: https://github.com/Spodi/GCIE/issues ." + Environment.NewLine
-                    + "Do NOT send or link the file/ROM!");
+                throw new InvalidDataException("This is not a TGC file.");
             }
             return new TGCHeader(buffer) { OwnOffset = fileOffset };
         }

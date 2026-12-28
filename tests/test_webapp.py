@@ -215,7 +215,7 @@ def test(browser, url, images, work):
           'Archive: in the tree after it was opened')
     app.click_folder('other.arc')
     page.wait_for_selector('#list .note')
-    check('Could not be opened: This is not a RARC archive.' in page.text_content('#list tr:has-text("other.arc")')
+    check('Could not be opened. This is not a RARC archive.' in page.text_content('#list tr:has-text("other.arc")')
           and app.path() == 'archives.gcm / arc', 'Archive: hint if a file only has the extension', page.text_content('#list'))
     _, files = app.save_zip(page.locator('#zip-folder'))
     check(sorted(files) == ['old.szp', 'other.arc', 'packed.SZS', 'plain.arc'] and files['packed.SZS'][:4] == b'Yaz0', 'Archive: as a file in the ZIP of its folder', list(files))
@@ -276,11 +276,11 @@ def test(browser, url, images, work):
     check('zelda2e.z64' not in files and 'opening.bnr' in files and '1 incomplete file left out' in page.text_content('#zip-text'),
           'Truncated image: ZIP without the incomplete file, with a message', page.text_content('#zip-text'))
     for file, data, expected in (
-            ('text.iso', b'no image' * 100, 'neither a GameCube image'),
-            ('empty.iso', b'', 'neither a GameCube image'),
-            ('damaged.szs', (images / 'packed.szs').read_bytes()[:300], 'Unexpected end of the Yaz0 data'),
+            ('text.iso', b'no image' * 100, 'This file is not supported.'),
+            ('empty.iso', b'', 'This file is not supported.'),
+            ('damaged.szs', (images / 'packed.szs').read_bytes()[:300], 'The Yaz0 data is '),
             ('image.rvz', b'RVZ\x01' + bytes(100), 'RVZ images are not supported'),
-            ('short.gcm', image[:500], 'The image may be truncated')):
+            ('short.gcm', image[:500], 'The image is incomplete: it ends within the disc header.')):
         (work / file).write_bytes(data)
         error = app.open(work / file)
         check(expected in error, f'Error message for {file}', error)

@@ -69,14 +69,14 @@ namespace GCIE.Cli
                 ParamSpec spec = IsParameterName(arg) ? Find(arg.TrimStart('-', '/')) : null;
                 if (spec == null && IsParameterName(arg) && !LooksLikeNumber(arg))
                 {
-                    throw new ArgumentException("A parameter cannot be found that matches parameter name '" + arg.TrimStart('-', '/') + "'.");
+                    throw new ArgumentException("Unknown parameter: " + arg);
                 }
                 if (spec == null)
                 {
                     // A value without a name
                     if (nextPositional >= positional.Count)
                     {
-                        throw new ArgumentException("A positional parameter cannot be found that accepts argument '" + arg + "'.");
+                        throw new ArgumentException("Unexpected argument: " + arg);
                     }
                     ParamSpec target = FindExact(positional[nextPositional]);
                     AddValue(target, arg);
@@ -88,7 +88,7 @@ namespace GCIE.Cli
                 }
                 if (values.ContainsKey(spec.Name) && spec.Kind != ParamKind.List)
                 {
-                    throw new ArgumentException("Cannot bind parameter because parameter '" + spec.Name + "' is specified more than once.");
+                    throw new ArgumentException("-" + spec.Name + " can only be given once.");
                 }
                 switch (spec.Kind)
                 {
@@ -98,14 +98,14 @@ namespace GCIE.Cli
                     case ParamKind.Value:
                         if (i + 1 >= args.Length)
                         {
-                            throw new ArgumentException("Missing an argument for parameter '" + spec.Name + "'.");
+                            throw new ArgumentException("-" + spec.Name + " needs a value.");
                         }
                         AddValue(spec, args[++i]);
                         break;
                     case ParamKind.List:
                         if (i + 1 >= args.Length)
                         {
-                            throw new ArgumentException("Missing an argument for parameter '" + spec.Name + "'.");
+                            throw new ArgumentException("-" + spec.Name + " needs a value.");
                         }
                         while (i + 1 < args.Length && !(IsParameterName(args[i + 1]) && Find(args[i + 1].TrimStart('-', '/')) != null))
                         {
@@ -128,8 +128,8 @@ namespace GCIE.Cli
                 string match = spec.AllowedValues.FirstOrDefault(v => string.Equals(v, value, StringComparison.OrdinalIgnoreCase));
                 if (match == null)
                 {
-                    throw new ArgumentException("Cannot validate argument on parameter '" + spec.Name + "'. The argument \"" + value
-                        + "\" does not belong to the set \"" + string.Join(",", spec.AllowedValues) + "\".");
+                    throw new ArgumentException("-" + spec.Name + " does not accept \"" + value + "\". Possible values: "
+                        + string.Join(", ", spec.AllowedValues));
                 }
                 value = match;
             }
@@ -171,8 +171,8 @@ namespace GCIE.Cli
             List<ParamSpec> matches = specs.Where(s => s.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase)).ToList();
             if (matches.Count > 1)
             {
-                throw new ArgumentException("Parameter cannot be processed because the parameter name '" + name + "' is ambiguous. Possible matches include: "
-                    + string.Join(" ", matches.Select(m => "-" + m.Name)) + ".");
+                throw new ArgumentException("-" + name + " is ambiguous. Possible parameters: "
+                    + string.Join(", ", matches.Select(m => "-" + m.Name)));
             }
             return matches.FirstOrDefault();
         }

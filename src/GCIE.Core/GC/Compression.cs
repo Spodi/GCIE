@@ -128,7 +128,7 @@ namespace GC
             }
             catch (IndexOutOfRangeException)
             {
-                throw new EndOfStreamException("Unexpected end of the " + format + " data. It may be truncated.");
+                throw new EndOfStreamException("The " + format + " data is incomplete: it ends before everything is decompressed.");
             }
             return output;
         }

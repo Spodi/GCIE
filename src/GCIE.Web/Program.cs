@@ -65,7 +65,7 @@ namespace GCIE.Web
                     // A single file, so its content can decide and not only the extension
                     if (!RARC.IsRARC(stream, new FileEntry { Size = (uint)Math.Min(size, uint.MaxValue) }))
                     {
-                        throw new InvalidDataException("This is neither a GameCube image (ISO, GCM, TGC) nor a RARC archive or N64 ROM.");
+                        throw new InvalidDataException("This file is not supported. GCIE reads GameCube images (ISO, GCM, TGC), RARC archives and N64 ROMs.");
                     }
                     RARC archive = ReadArchive(stream);
                     result["Kind"] = "RARC archive";
@@ -157,7 +157,7 @@ namespace GCIE.Web
             stream.Seek(0, SeekOrigin.Begin);
             if (StreamUtil.ReadBlock(stream, data, data.Length) != data.Length)
             {
-                throw new EndOfStreamException("Unexpected end of the file.");
+                throw new EndOfStreamException("Part of the file could not be read.");
             }
             RARC archive = new RARC(data);
             if (archive.IsCompressed)
@@ -199,7 +199,7 @@ namespace GCIE.Web
                 }
                 catch (FormatException e)
                 {
-                    log.Warning("Could not read the kept lists of supported ROMs: " + e.Message);
+                    log.Warning("Could not read the saved lists of supported ROMs. " + e.Message);
                 }
             }
             lists = old != null && old.Hashes.Count > 0 && !old.IsOutdated ? old : await SupportedRoms.UpdateAsync(old, FetchText, log);

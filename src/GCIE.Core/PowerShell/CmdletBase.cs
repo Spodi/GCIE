@@ -146,7 +146,7 @@ namespace GCIE.PowerShell
                     image = tgc;
                     break;
                 case GC.ImageFormat.Unknown:
-                    throw new InvalidDataException("\"" + System.IO.Path.GetFileName(path) + "\" is neither a GameCube disc image (iso / gcm) nor a TGC file.");
+                    throw new InvalidDataException("\"" + System.IO.Path.GetFileName(path) + "\" is not supported. This command reads GameCube images (ISO, GCM, TGC).");
                 default:
                     throw new NotSupportedException(GC.ImageFile.GetNotSupportedMessage(format));
             }
@@ -154,7 +154,7 @@ namespace GCIE.PowerShell
             {
                 if (entry is GC.FileEntry file && file.LoadError != null)
                 {
-                    log.Warning("Could not read \"" + file.FullName + "\" as TGC, it is treated as a normal file: " + file.LoadError);
+                    log.Warning("Could not read \"" + file.FullName + "\" as TGC. " + file.LoadError + " It is treated as a normal file.");
                 }
             }
             return image;

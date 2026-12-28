@@ -169,7 +169,7 @@ namespace GCIE
                 }
                 catch (Exception e)
                 {
-                    log.Warning("Could not read \"" + hashFile + "\": " + Errors.GetInnerMessage(e));
+                    log.Warning("Could not read \"" + hashFile + "\". " + Errors.GetInnerMessage(e));
                 }
             }
             if (old != null && old.Hashes.Count > 0 && (noUpdate || !old.IsOutdated))
@@ -202,7 +202,7 @@ namespace GCIE
             }
             catch (Exception e)
             {
-                log.Warning("Could not save the lists of supported ROMs to \"" + hashFile + "\": " + Errors.GetInnerMessage(e));
+                log.Warning("Could not save the lists of supported ROMs to \"" + hashFile + "\". " + Errors.GetInnerMessage(e));
             }
             return true;
         }
@@ -232,7 +232,7 @@ namespace GCIE
             }
             catch (Exception e)
             {
-                log.Error("Could not read \"" + file.Name + "\": " + Errors.GetInnerMessage(e));
+                log.Error("Could not read \"" + file.Name + "\". " + Errors.GetInnerMessage(e));
                 error = true;
             }
             if (order == N64.RomByteOrder.BigEndian
@@ -244,7 +244,7 @@ namespace GCIE
                 }
                 catch (Exception e)
                 {
-                    log.Error("Error while reading the N64 ROM \"" + file.Name + "\": " + Errors.GetInnerMessage(e));
+                    log.Error("Could not read the N64 ROM \"" + file.Name + "\". " + Errors.GetInnerMessage(e));
                     error = true;
                 }
             }
@@ -260,7 +260,7 @@ namespace GCIE
             }
             catch (Exception e)
             {
-                log.Error("Could not compute the SHA1 of \"" + file.Name + "\": " + Errors.GetInnerMessage(e));
+                log.Error("Could not compute the SHA1 of \"" + file.Name + "\". " + Errors.GetInnerMessage(e));
                 error = true;
             }
 
@@ -387,7 +387,7 @@ namespace GCIE
                 }
                 catch (Exception e)
                 {
-                    log.Verbose("Could not read \"" + rateLimitFile + "\", starting over: " + Errors.GetInnerMessage(e));
+                    log.Verbose("Could not read \"" + rateLimitFile + "\", starting over. " + Errors.GetInnerMessage(e));
                 }
             }
             DateTimeOffset now = DateTimeOffset.Now;
@@ -465,7 +465,7 @@ namespace GCIE
                 }
                 catch (Exception e)
                 {
-                    log.Verbose("Could not save \"" + rateLimitFile + "\": " + Errors.GetInnerMessage(e));
+                    log.Verbose("Could not save \"" + rateLimitFile + "\". " + Errors.GetInnerMessage(e));
                 }
 
                 if (requestError != null)
