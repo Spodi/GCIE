@@ -43,6 +43,19 @@ namespace GCIE
         }
     }
 
+    public static class LittleEndian
+    {
+        public static uint ReadUInt32(byte[] value, int offset)
+        {
+            return (uint)(value[offset] | value[offset + 1] << 8 | value[offset + 2] << 16 | value[offset + 3] << 24);
+        }
+
+        public static ulong ReadUInt64(byte[] value, int offset)
+        {
+            return ReadUInt32(value, offset) | (ulong)ReadUInt32(value, offset + 4) << 32;
+        }
+    }
+
     /// <summary>
     /// Stream handling used by all classes of this library:
     ///  - Methods that take a PATH open the file themselves (once) and close it again.
@@ -95,6 +108,10 @@ namespace GCIE
         /// <summary>Returns the path of the file behind a stream, or null if it has none (e.g. a MemoryStream).</summary>
         public static string GetPath(Stream stream)
         {
+            if (stream is GC.BlockStream blocks)
+            {
+                stream = blocks.File;
+            }
             return stream is FileStream fs && HasPath(fs.Name) ? fs.Name : null;
         }
 

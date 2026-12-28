@@ -118,6 +118,26 @@ try {
     Get-GCFile $cut -Filter '*zelda2e.n64' -WarningAction SilentlyContinue | Export-GCFile -Destination $WorkFolder -Force -ErrorAction SilentlyContinue -ErrorVariable exportError
     Assert ("$exportError" -eq 'Could not extract "/zelda2e.n64". Part of this file is missing from the image.') "Export-GCFile: incomplete file reported ($exportError)"
 
+    # --- Compressed images ---
+    $expected = @(Get-GCFile $image -WarningAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.FileOffset) $($_.Size)" }) -join ','
+    $hash = (Get-FileHash -LiteralPath (Join-Path $roms 'TLoZ-MM-GC-US.z64')).Hash
+    foreach ($name in 'test.ciso', 'test.gcz') {
+        $source = Join-Path $ImageFolder $name
+        $files = @(Get-GCFile $source -WarningAction SilentlyContinue)
+        $written = @($files | Where-Object Name -EQ 'zelda2e.n64' | Export-GCFile -Destination (Join-Path $WorkFolder $name) -PassThru)
+        Assert ((@($files | ForEach-Object { "$($_.FullName) $($_.FileOffset) $($_.Size)" }) -join ',') -ceq $expected -and $files[0].ImagePath -eq $source) "Get-GCFile: $name"
+        Assert ($written.Count -eq 1 -and (Get-FileHash -LiteralPath $written[0].FullName).Hash -eq $hash) "Export-GCFile: $name"
+        # Without a stream, the library opens the image itself. The file on the disk as stream would give wrong data.
+        $file = $files | Where-Object Name -EQ 'zelda2e.n64'
+        $target = Join-Path $WorkFolder "$name.z64"
+        [void]$file.WriteFile($target)
+        $caught = $null
+        $stream = [System.IO.File]::OpenRead($source)
+        try { [void]$file.WriteFile($stream, $target, $true) } catch { $caught = $_.Exception.GetBaseException() } finally { $stream.Dispose() }
+        Assert ((Get-FileHash -LiteralPath $target).Hash -eq $hash -and $caught -is [System.ArgumentException]) "WriteFile: $name"
+        Assert ((Get-GCImage $source -WarningAction SilentlyContinue).Header.GameName -ceq $disc.Header.GameName) "Get-GCImage: $name"
+    }
+
     # --- RARC archives with the cmdlets ---
     $expected = @{}
     foreach ($entry in (New-Object GC.RARC (Join-Path $ImageFolder 'plain.arc')).Entries) {

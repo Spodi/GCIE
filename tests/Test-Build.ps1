@@ -165,6 +165,32 @@ try {
         $expected = (Get-FileHash -LiteralPath (Join-Path $out1 $roms[0]) -Algorithm SHA1).Hash
         Assert (@($results | Where-Object { $_.Name -eq $roms[0] -and $_.SHA1 -eq $expected -and $_.N64_Header.GameCode -eq 'NZLP' }).Count -eq 1) 'Extraction with -JsonLines: SHA1 and N64 header'
 
+        # Compressed images: the same files as from the uncompressed one
+        $plainOut = Join-Path $work 'compressed-gcm'
+        [void](Invoke-Program $gcie @($image, '-NoPause', '-NoUpdate', '-Extract', '.', '-Destination', $plainOut))
+        $plainFiles = @(Get-ChildItem -LiteralPath $plainOut -Recurse -File)
+        $plainList = (Invoke-Program $gcie @($image, '-ListFiles', 'JsonLines')).Out -join "`n"
+        foreach ($format in 'ciso', 'gcz') {
+            $compressed = Join-Path $images "test.$format"
+            $compressedOut = Join-Path $work "compressed-$format"
+            $r = Invoke-Program $gcie @($compressed, '-NoPause', '-NoUpdate', '-Extract', '.', '-Destination', $compressedOut)
+            $same = @($plainFiles | Where-Object {
+                    $other = $compressedOut + $_.FullName.Substring($plainOut.Length)
+                    (Test-Path -LiteralPath $other) -and (Get-FileHash -LiteralPath $other).Hash -eq (Get-FileHash -LiteralPath $_.FullName).Hash
+                })
+            Assert ($r.ExitCode -eq 0 -and $plainFiles.Count -gt 5 -and $same.Count -eq $plainFiles.Count) "$($format.ToUpper()): the same $($same.Count) files as from the uncompressed image"
+            Assert (@($r.Out | Where-Object { $_ -match "^Format\s*: GCM \($format\)" }).Count -eq 1) "$($format.ToUpper()): format shown"
+            $list = (Invoke-Program $gcie @($compressed, '-ListFiles', 'JsonLines')).Out -join "`n"
+            Assert ($plainList -and $list -ceq $plainList) "$($format.ToUpper()): the same list"
+        }
+        $damaged = Join-Path $work 'damaged.gcz'
+        $bytes = [System.IO.File]::ReadAllBytes((Join-Path $images 'test.gcz'))
+        $bytes[$bytes.Length - 100] = $bytes[$bytes.Length - 100] -bxor 1
+        [System.IO.File]::WriteAllBytes($damaged, $bytes)
+        $r = Invoke-Program $gcie @($damaged, '-NoPause', '-NoUpdate', '-Destination', (Join-Path $work 'damaged-gcz'))
+        Assert ($r.ExitCode -ne 0 -and @($r.Err | Where-Object { $_ -like '*The GCZ data is damaged: the checksum of block * is wrong.*' }).Count -eq 1) 'GCZ: damaged data reported'
+        Assert (-not (Test-Path -LiteralPath (Join-Path $work 'damaged-gcz/TLoZ-MM-GC-US.z64'))) 'GCZ: no file with damaged data'
+
         # Several images at once
         $out5 = Join-Path $work 'out5'
         $r = Invoke-Program $gcie @($image, $standalone, '-NoPause', '-NoUpdate', '-JsonLines', '-Destination', $out5)

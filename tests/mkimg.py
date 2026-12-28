@@ -1,5 +1,5 @@
 """Builds small synthetic GameCube test images (GCM with embedded TGCs, a GCM with ROMs in every byte order, a GCM with
-names that point outside of the output folder, a GCM with names that are not possible on Windows, and a standalone TGC) and a RARC archive, plain and compressed with Yaz0 and Yay0.
+names that point outside of the output folder, a GCM with names that are not possible on Windows, a standalone TGC, and the first image as CISO and GCZ) and a RARC archive, plain and compressed with Yaz0 and Yay0.
 
 Usage: python3 -I mkimg.py <outdir>
 
@@ -8,6 +8,7 @@ The ROMs are random data with a plausible N64 header. Used by Test-Build.ps1.
 import os
 import struct
 import sys
+import zlib
 
 
 def rom(name, code):
@@ -116,6 +117,31 @@ def gcm(tree, code=b'GZLP', name='TEST DISC'):
     for path, data in files:
         img[offs[path]:offs[path] + len(data)] = data
     return bytes(img)
+
+
+def ciso(data, block=0x1000):
+    """Leaves out the blocks that only consist of zeros."""
+    blocks = [data[i:i + block].ljust(block, b'\0') for i in range(0, len(data), block)]
+    used = [any(b) for b in blocks]
+    assert not all(used)
+    return (b'CISO' + struct.pack('<I', block) + bytes(used)).ljust(0x8000, b'\0') + b''.join(b for b, u in zip(blocks, used) if u)
+
+
+def gcz(data, block=0x1000):
+    """Compresses every block on its own, or stores it unchanged if that would not be smaller."""
+    pointers, checksums, stored = [], [], bytearray()
+    for i in range(0, len(data), block):
+        plain = data[i:i + block].ljust(block, b'\0')
+        packed = zlib.compress(plain, 9)
+        is_plain = len(packed) >= block
+        pointers.append(len(stored) | is_plain << 63)
+        part = plain if is_plain else packed
+        checksums.append(zlib.adler32(part))
+        stored += part
+    assert any(p >> 63 for p in pointers) and not all(p >> 63 for p in pointers)
+    count = len(pointers)
+    return (struct.pack('<IIQQII', 0xB10BC001, 0, len(stored), len(data), block, count)
+            + struct.pack(f'<{count}Q', *pointers) + struct.pack(f'<{count}I', *checksums) + stored)
 
 
 def matches(data):
@@ -235,8 +261,13 @@ tree = [
     ('ファイル', [('日本語.txt', 'テスト'.encode('utf-8'))]),
     ('zelda2e.n64', rom('ZELDA MAJORA\'S MASK', 'NZSE')),
 ]
+image = gcm(tree, name='TÉST DISC')
 with open(os.path.join(out, 'test.gcm'), 'wb') as f:
-    f.write(gcm(tree, name='TÉST DISC'))
+    f.write(image)
+with open(os.path.join(out, 'test.ciso'), 'wb') as f:
+    f.write(ciso(image))
+with open(os.path.join(out, 'test.gcz'), 'wb') as f:
+    f.write(gcz(image))
 # ROMs in every byte order, named with the wrong extension, to test the extension by content
 big = rom('ZELDA BYTE ORDER', 'NZLE')
 swapped = b''.join(big[i + 1:i + 2] + big[i:i + 1] for i in range(0, len(big), 2))

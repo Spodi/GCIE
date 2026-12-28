@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using GCIE;
 
@@ -59,7 +60,33 @@ namespace GC
             return ImageFormat.Unknown;
         }
 
-        /// <summary>Text for the user about a compressed format (GCZ, CISO, WIA, RVZ).</summary>
+        /// <summary>
+        /// Opens an image for reading. A CISO or GCZ image is decompressed while it is read (see BlockStream), all others are
+        /// returned as they are. Use GetFormat with the stream to get the format of the content.
+        /// </summary>
+        public static Stream OpenRead(string path)
+        {
+            FileStream file = StreamUtil.OpenRead(path);
+            try
+            {
+                ImageFormat format = GetFormat(file);
+                switch (format)
+                {
+                    case ImageFormat.CISO: return new CISOStream(file);
+                    case ImageFormat.GCZ: return new GCZStream(file);
+                    case ImageFormat.WIA:
+                    case ImageFormat.RVZ: throw new NotSupportedException(GetNotSupportedMessage(format));
+                    default: return file;
+                }
+            }
+            catch (Exception)
+            {
+                file.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>Text for the user about a compressed format that can't be read.</summary>
         public static string GetNotSupportedMessage(ImageFormat format)
         {
             return format + " images are not supported. Use Dolphin to convert the image to ISO, or to extract the TGC file you need.";

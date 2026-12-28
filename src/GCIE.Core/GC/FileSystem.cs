@@ -35,6 +35,9 @@ namespace GC
         /// <summary>Full path of the image this entry belongs to (null if it was read from a stream without a file name).</summary>
         public string ImagePath { get; internal set; }
 
+        /// <summary>Whether the image is a compressed one, so the offsets don't fit to the file on the disk.</summary>
+        internal bool ImageIsCompressed { get; set; }
+
         public FSEntryType Type
         {
             get => (FSEntryType)RawData.DirectoryFlag;
@@ -114,7 +117,7 @@ namespace GC
 
         public static FSEntry[] Read(string file)
         {
-            using (FileStream stream = StreamUtil.OpenRead(file))
+            using (Stream stream = ImageFile.OpenRead(file))
             {
                 return Read(stream);
             }
@@ -208,6 +211,7 @@ namespace GC
                 entry.Index = i;
                 entry.SetParentFile(parentFile);
                 entry.ImagePath = image;
+                entry.ImageIsCompressed = stream is BlockStream;
                 entries.Add(entry);
             }
 
@@ -347,7 +351,8 @@ namespace GC
         internal bool IsInArchive => archive != null;
 
         /// <summary>
-        /// Opens the image that contains the file. For a file in a RARC archive this is the decompressed archive in memory.
+        /// Opens the image that contains the file, so that FileOffset fits: a compressed image is decompressed while it is read,
+        /// and for a file in a RARC archive this is the decompressed archive in memory.
         /// </summary>
         public Stream OpenImage()
         {
@@ -359,7 +364,7 @@ namespace GC
             {
                 throw new InvalidOperationException("The path of the image that contains \"" + FullName + "\" is unknown. Use the overload that takes an open stream.");
             }
-            return StreamUtil.OpenRead(ImagePath);
+            return ImageFile.OpenRead(ImagePath);
         }
 
         /// <summary>Opens the image itself (once) for this file.</summary>
@@ -387,10 +392,10 @@ namespace GC
                 throw new ArgumentException("The stream belongs to \"" + streamPath + "\", but \"" + FullName + "\" is stored in \"" + ImagePath + "\".", nameof(stream));
             }
 
-            // The offset refers to the decompressed archive, so the file on the disk would give wrong data
-            if (streamPath != null && archive != null && archive.IsCompressed)
+            // The offset refers to the decompressed data, so the file on the disk would give wrong data
+            if (stream is FileStream && streamPath != null && (ImageIsCompressed || archive != null && archive.IsCompressed))
             {
-                throw new ArgumentException("\"" + FullName + "\" is in a compressed archive. Use the stream of OpenImage.", nameof(stream));
+                throw new ArgumentException("\"" + FullName + "\" is in a compressed image or archive. Use the stream of OpenImage.", nameof(stream));
             }
 
             string fullPath = System.IO.Path.GetFullPath(fileOut);
@@ -454,7 +459,7 @@ namespace GC
 
         public TGC(string file, bool readTGC = true)
         {
-            using (FileStream stream = StreamUtil.OpenRead(file))
+            using (Stream stream = ImageFile.OpenRead(file))
             {
                 InitStandalone(stream, readTGC);
             }
@@ -480,7 +485,7 @@ namespace GC
 
         public TGC(FileEntry entry)
         {
-            using (FileStream stream = StreamUtil.OpenRead(entry.ImagePath))
+            using (Stream stream = entry.OpenImage())
             {
                 InitFromEntry(stream, entry);
             }
@@ -490,6 +495,7 @@ namespace GC
         {
             StreamUtil.AssertReadable(stream);
             ImagePath = StreamUtil.GetPath(stream);
+            ImageIsCompressed = stream is BlockStream;
             // A standalone .tgc is its own "image": the file starts at offset 0 and is as big as the file
             Name = ImagePath != null ? System.IO.Path.GetFileName(ImagePath) : null;
             Size = (uint)Math.Min(stream.Length, uint.MaxValue);
@@ -503,6 +509,7 @@ namespace GC
             Header = TGCHeader.Read(stream, entry.FileOffset);
             // Copy exactly the stored fields (everything else, like Size or FileOffset, is derived from RawData).
             ImagePath = entry.ImagePath;
+            ImageIsCompressed = entry.ImageIsCompressed;
             Index = entry.Index;
             RelativePath = entry.RelativePath;
             Name = entry.Name;
@@ -531,7 +538,7 @@ namespace GC
         /// <summary>Opens the image once and closes it again.</summary>
         public Disc(string file, bool readTGC = true)
         {
-            using (FileStream stream = StreamUtil.OpenRead(file))
+            using (Stream stream = ImageFile.OpenRead(file))
             {
                 Init(stream, readTGC);
             }

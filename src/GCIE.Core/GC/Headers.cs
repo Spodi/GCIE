@@ -70,7 +70,7 @@ namespace GC
 
         public static DiscHeader Read(string file)
         {
-            using (FileStream stream = StreamUtil.OpenRead(file))
+            using (Stream stream = ImageFile.OpenRead(file))
             {
                 return Read(stream);
             }
@@ -151,7 +151,7 @@ namespace GC
 
         public static TGCHeader Read(string file)
         {
-            using (FileStream stream = StreamUtil.OpenRead(file))
+            using (Stream stream = ImageFile.OpenRead(file))
             {
                 return Read(stream, 0);
             }
@@ -164,7 +164,7 @@ namespace GC
 
         public static TGCHeader Read(FileEntry entry)
         {
-            using (FileStream stream = StreamUtil.OpenRead(entry.ImagePath))
+            using (Stream stream = entry.OpenImage())
             {
                 return Read(stream, entry.FileOffset);
             }

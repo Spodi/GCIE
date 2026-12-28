@@ -14,7 +14,7 @@ with the name of the image they are in. Works in Windows PowerShell 5.1 and Powe
 #>
 [CmdletBinding()]
 param (
-    # GameCube images (uncompressed GCM/ISO) or TGC files. Wildcards are allowed.
+    # GameCube images (ISO/GCM, CISO, GCZ) or TGC files. Wildcards are allowed.
     [Parameter(Mandatory, Position = 0)]
     [string[]] $Path,
     # Wildcard pattern for the full path inside of the image, e.g. '*.thp' or '/tgc/*'.

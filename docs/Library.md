@@ -39,12 +39,17 @@ The library also contains the cmdlets of the PowerShell module. They reference `
 ### Listing the files of an image
 ```csharp
 using System;
+using System.IO;
 using System.Linq;
 using GC;
 
-if (ImageFile.GetFormat("game.iso") == ImageFormat.GCM)
+using (Stream image = ImageFile.OpenRead("game.iso"))
 {
-    var disc = new Disc("game.iso");
+    if (ImageFile.GetFormat(image) != ImageFormat.GCM)
+    {
+        return;
+    }
+    var disc = new Disc(image);
     Console.WriteLine(disc.Header.GameName);
     foreach (FileEntry file in disc.GetAllEntries().OfType<FileEntry>())
     {
@@ -52,6 +57,8 @@ if (ImageFile.GetFormat("game.iso") == ImageFormat.GCM)
     }
 }
 ```
+`ImageFile.OpenRead` decompresses CISO and GCZ images while they are read. The classes that take a path (for example `new Disc("game.iso")`) do the same. All offsets refer to the uncompressed image.
+
 `GetAllEntries()` returns all entries, including folders, TGC files and the contents of TGC files. A standalone TGC file is read with `new TGC("file.tgc")` in the same way. If the contents of a TGC file could not be read, its property `LoadError` contains the reason, and the file is still listed.
 
 ### Extracting files

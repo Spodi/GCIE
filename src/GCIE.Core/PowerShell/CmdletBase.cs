@@ -133,25 +133,32 @@ namespace GCIE.PowerShell
         public static object Read(string path, ILog log, out GC.FSEntry[] entries)
         {
             object image;
-            GC.ImageFormat format = GC.ImageFile.GetFormat(path);
-            switch (format)
+            using (Stream stream = GC.ImageFile.OpenRead(path))
             {
-                case GC.ImageFormat.GCM:
-                    GC.Disc disc = new GC.Disc(path, true);
-                    entries = disc.GetAllEntries();
-                    image = disc;
-                    break;
-                case GC.ImageFormat.TGC:
-                    GC.TGC tgc = new GC.TGC(path, true);
-                    entries = tgc.GetAllEntries();
-                    image = tgc;
-                    break;
-                case GC.ImageFormat.Unknown when IsArchive(path):
-                    throw new NotSupportedException("\"" + System.IO.Path.GetFileName(path) + "\" is a RARC archive. Use Get-GCFile to list its files.");
-                case GC.ImageFormat.Unknown:
-                    throw new InvalidDataException("\"" + System.IO.Path.GetFileName(path) + "\" is not supported. This command reads GameCube images (ISO, GCM, TGC).");
-                default:
-                    throw new NotSupportedException(GC.ImageFile.GetNotSupportedMessage(format));
+                switch (GC.ImageFile.GetFormat(stream))
+                {
+                    case GC.ImageFormat.GCM:
+                        GC.Disc disc = new GC.Disc(stream, true);
+                        entries = disc.GetAllEntries();
+                        image = disc;
+                        break;
+                    case GC.ImageFormat.TGC:
+                        GC.TGC tgc = new GC.TGC(stream, true);
+                        entries = tgc.GetAllEntries();
+                        image = tgc;
+                        break;
+                    default:
+                        string name = "\"" + System.IO.Path.GetFileName(path) + "\"";
+                        if (stream is GC.BlockStream)
+                        {
+                            throw new InvalidDataException(name + " does not contain a GameCube disc.");
+                        }
+                        if (IsArchive(path))
+                        {
+                            throw new NotSupportedException(name + " is a RARC archive. Use Get-GCFile to list its files.");
+                        }
+                        throw new InvalidDataException(name + " is not supported. This command reads GameCube images (ISO, GCM, CISO, GCZ, TGC).");
+                }
             }
             foreach (GC.FSEntry entry in entries)
             {
@@ -174,7 +181,7 @@ namespace GCIE.PowerShell
             string name = System.IO.Path.GetFileName(path);
             if (!IsArchive(path))
             {
-                throw new InvalidDataException("\"" + name + "\" is not supported. This command reads GameCube images (ISO, GCM, TGC) and RARC archives.");
+                throw new InvalidDataException("\"" + name + "\" is not supported. This command reads GameCube images (ISO, GCM, CISO, GCZ, TGC) and RARC archives.");
             }
             GC.RARC archive;
             try
