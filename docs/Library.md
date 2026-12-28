@@ -64,6 +64,7 @@ using (Stream image = ImageFile.OpenRead("game.iso"))
 ### Extracting files
 `FileEntry.WriteFile` writes a single file. `FileExporter` additionally recreates the folder structure of the image, gives N64 ROMs the extension of their byte order and handles existing files in the same way as GCIE:
 ```csharp
+var disc = new Disc("game.iso");
 using (var exporter = new FileExporter("output", false, new ConsoleLog()))
 {
     foreach (FileEntry file in disc.GetAllEntries().OfType<FileEntry>())

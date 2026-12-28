@@ -32,6 +32,9 @@ namespace GC
 
     public abstract class FSEntry
     {
+        // The console loads the whole file table into its main memory, which has 24 MiB. So a bigger one can't be right.
+        private const uint MaxFSTSize = 24 * 1024 * 1024;
+
         /// <summary>Full path of the image this entry belongs to (null if it was read from a stream without a file name).</summary>
         public string ImagePath { get; internal set; }
 
@@ -159,6 +162,11 @@ namespace GC
         {
             StreamUtil.AssertReadable(stream);
             string image = StreamUtil.GetPath(stream);
+            // Checked first, as it decides how much memory is reserved
+            if (fstSize > MaxFSTSize)
+            {
+                throw new InvalidDataException("The file table is damaged: its size of " + fstSize + " bytes is not possible.");
+            }
 
             byte[] buffer = new byte[FSEntryRaw.Length];
             stream.Seek(fstOffset, SeekOrigin.Begin);

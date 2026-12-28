@@ -118,6 +118,14 @@ try {
     Get-GCFile $cut -Filter '*zelda2e.n64' -WarningAction SilentlyContinue | Export-GCFile -Destination $WorkFolder -Force -ErrorAction SilentlyContinue -ErrorVariable exportError
     Assert ("$exportError" -eq 'Could not extract "/zelda2e.n64". Part of this file is missing from the image.') "Export-GCFile: incomplete file reported ($exportError)"
 
+    # A size of the file table that is too big: reported as damaged, before memory is reserved for it
+    $big = Join-Path $WorkFolder 'big-table.gcm'
+    $imageBytes[0x428] = 0xFF
+    [System.IO.File]::WriteAllBytes($big, $imageBytes)
+    $tableError = $null
+    Get-GCImage $big -ErrorAction SilentlyContinue -ErrorVariable tableError
+    Assert ("$tableError" -like 'The file table is damaged: its size of * bytes is not possible.') "Get-GCImage: impossible size of the file table ($tableError)"
+
     # --- Compressed images ---
     $expected = @(Get-GCFile $image -WarningAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.FileOffset) $($_.Size)" }) -join ','
     $hash = (Get-FileHash -LiteralPath (Join-Path $roms 'TLoZ-MM-GC-US.z64')).Hash

@@ -365,6 +365,16 @@ def test(browser, url, images, work):
           and page.is_enabled('#zip-folder'), 'Not enough memory: no ZIP without some of the files, but a message', page.text_content('#zip-text'))
     check('KiB of memory' in page.evaluate('texts.join()'), 'Not enough memory: hint while a big ZIP is created', page.evaluate('texts'))
     page.unroute_all()
+    # A ROM that can't be decompressed at first
+    change('worker.js', 'const parts = [];', "if (!self.failed) { self.failed = true; throw new RangeError('Array buffer allocation failed'); }\n        const parts = [];")
+    app.start()
+    app.open(images / 'test.gcz')
+    before = app.matches()
+    _, data = app.save(page.locator('.rom').nth(0).locator('button'))
+    after = app.matches()
+    check(before[0] == 'Array buffer allocation failed' and len(data) > 0 and not after[0].startswith('Array') and page.locator('.match.bad').count() == 0,
+          'ROM: saving tries again after an error', (before, after))
+    page.unroute_all()
     app.start()
 
     # --- Size of the window: the explorer fills it, everything is visible without scrolling (unless it is very low) ---

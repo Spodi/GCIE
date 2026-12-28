@@ -8,7 +8,7 @@ RVZ images have to use Zstandard compression (the default of Dolphin) or none. R
 ## Web app
 **<https://spodi.github.io/GCIE/>**
 
-The web app runs in the browser and requires no installation. It finds, verifies and saves the ROMs of an image and shows all its files, which can be saved individually or as a ZIP of a whole folder. TGC images and RARC archives can be opened as well. The image is only read locally and never uploaded. Files of compressed images are decompressed in the memory of the browser, so saving a whole disc as a ZIP can need more than 1 GB of it. The web app is still in development.
+The web app runs in the browser and requires no installation. It finds, verifies and saves the ROMs of an image and shows all its files, which can be saved individually or as a ZIP of a whole folder. TGC images and RARC archives can be opened as well. The image is only read locally and never uploaded. Files of compressed images are decompressed in the memory of the browser, so saving a whole disc as a ZIP can need more than 1 GB of it.
 
 ## Download
 The archives are available on the [releases page](https://github.com/Spodi/GCIE/releases).

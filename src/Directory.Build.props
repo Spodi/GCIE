@@ -4,7 +4,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <Version>26.12.14</Version>
+    <Version>26.12.28</Version>
     <Authors>Spodi</Authors>
     <Copyright>Copyright (C) 2024-2026 Spodi</Copyright>
     <Deterministic>true</Deterministic>

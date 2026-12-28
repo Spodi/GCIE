@@ -155,10 +155,10 @@ function addRom(rom, source, canSave) {
     text.append(match, sha);
     row.append(text);
     $('roms').append(row);
-    // A ROM of a compressed image is only decompressed once, for checking and saving it
+    // A ROM of a compressed image is only decompressed once, for checking and saving it. If it fails, the next click tries again.
     let data = null;
     const getData = () => data ??= read(source, rom.Offset, rom.Size, done => { sha.textContent = `Decompressing … ${percent(done / rom.Size)}`; })
-        .result.finally(() => { sha.textContent = ''; });
+        .result.catch(error => { data = null; throw error; }).finally(() => { sha.textContent = ''; });
     const showError = error => {
         match.textContent = error.message;
         match.classList.add('bad');
@@ -172,10 +172,19 @@ function addRom(rom, source, canSave) {
         const button = element('button', 'with-icon');
         button.append(icon('save'), 'Save');
         button.setAttribute('aria-label', `Save ${rom.Name}`);
-        button.onclick = () => getData().then(blob => save(blob, rom.Name), showError);
+        button.onclick = async () => {
+            try {
+                save(await getData(), rom.Name);
+                if (match.classList.contains('bad')) await check(); // it failed before
+            } catch (error) {
+                showError(error);
+            }
+        };
         row.append(button);
     }
-    return async () => {
+    async function check() {
+        match.textContent = 'Checking …';
+        match.classList.remove('bad');
         // Browsers only offer SHA1 (crypto.subtle) on pages that can't be changed on their way
         if (!crypto.subtle) {
             match.textContent = 'Not checked: the browser only allows this on HTTPS pages or localhost.';
@@ -203,7 +212,8 @@ function addRom(rom, source, canSave) {
         } catch (error) {
             showError(error);
         }
-    };
+    }
+    return check;
 }
 
 $('file').onchange = e => { if (e.target.files[0]) openFile(e.target.files[0]); e.target.value = ''; };
