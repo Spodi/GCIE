@@ -201,6 +201,10 @@ try {
         Assert ($caught -is [System.IO.IOException] -or $caught -is [System.IO.InvalidDataException]) "RARC: $($case.Name) is reported ($($caught.Message))"
     }
 
+    # --- Error messages ---
+    $wrapped = New-Object System.InvalidOperationException 'outer', (New-Object System.OutOfMemoryException)
+    Assert ([GCIE.Errors]::GetInnerMessage($wrapped) -ceq 'Out of memory.') 'Errors: out of memory'
+
     # --- Zstandard (used by RVZ images) ---
     # Made with the official library. Together they use every kind of block, literals and tables of the format.
     $vectors = @(

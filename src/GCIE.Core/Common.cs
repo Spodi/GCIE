@@ -257,7 +257,8 @@ namespace GCIE
             {
                 e = e.InnerException;
             }
-            return e.Message;
+            // .NET only says "Exception of type 'System.OutOfMemoryException' was thrown." here
+            return e is OutOfMemoryException ? "Out of memory." : e.Message;
         }
     }
 

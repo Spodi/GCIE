@@ -62,7 +62,12 @@ namespace GCIE.PowerShell
                 }
                 catch (Exception e)
                 {
-                    WriteError(new ErrorRecord(e, "GCIE." + GetType().Name, ErrorCategory.ReadError, file));
+                    ErrorRecord error = new ErrorRecord(e, "GCIE." + GetType().Name, ErrorCategory.ReadError, file);
+                    if (e is OutOfMemoryException)
+                    {
+                        error.ErrorDetails = new ErrorDetails("\"" + System.IO.Path.GetFileName(file) + "\": " + Errors.GetInnerMessage(e));
+                    }
+                    WriteError(error);
                 }
             }
         }
