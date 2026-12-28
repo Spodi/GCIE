@@ -6,8 +6,12 @@ name: Web app
 on:
   push:
     branches: ['**']
+    # The sources of GCIE.Core are part of the web app, except the cmdlets
     paths:
-      - 'src/**'
+      - 'src/GCIE.Web/**'
+      - 'src/GCIE.Core/**'
+      - '!src/GCIE.Core/PowerShell/**'
+      - 'src/Directory.Build.props'
       - 'tests/mkimg.py'
       - 'tests/test_webapp.py'
       - '.github/workflows/webapp.yml'

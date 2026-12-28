@@ -8,9 +8,12 @@ on:
   push:
     # Branches only: without this, tags would start the workflow, too (path filters don't apply to tags)
     branches: ['**']
+    # The web app has a workflow of its own (webapp.yml)
     paths:
       - 'src/**'
+      - '!src/GCIE.Web/**'
       - 'tests/**'
+      - '!tests/test_webapp.py'
       - 'docs/**'
       - 'README.md'
       - 'build.ps1'
