@@ -345,6 +345,28 @@ def test(browser, url, images, work):
     app.open(rom_file)
     check('Not checked' in app.matches()[0], 'No lists at all', app.matches())
 
+    # --- Not enough memory: simulated for everything that is bigger than the ROMs, and any ZIP counts as a big one ---
+    def change(file, old, new):
+        source = (root / 'src/GCIE.Web/wwwroot' / file).read_text(encoding='utf-8')
+        assert source.count(old) == 1, (file, old)
+        page.route(f'**/{file}', lambda route: route.fulfill(body=source.replace(old, new), content_type='text/javascript'))
+    change('worker.js', 'const parts = [];', "if (size > 5000) throw new RangeError('Array buffer allocation failed');\n        const parts = [];")
+    change('explorer.js', 'const bigZip = 500e6;', 'const bigZip = 1;')
+    app.start()
+    page.evaluate("""() => {
+        window.texts = [];
+        new MutationObserver(() => texts.push(document.querySelector('#zip-text').textContent)).observe(document.querySelector('#zip-text'), { childList: true });
+    }""")
+    app.open(images / 'test.gcz')
+    page.click('#tab-explorer')
+    page.click('#zip-folder')
+    page.wait_for_selector('#zip-text.bad')
+    check(page.text_content('#zip-text') == 'Could not create test.zip. The browser may not have enough memory, try smaller folders. (Array buffer allocation failed)'
+          and page.is_enabled('#zip-folder'), 'Not enough memory: no ZIP without some of the files, but a message', page.text_content('#zip-text'))
+    check('KiB of memory' in page.evaluate('texts.join()'), 'Not enough memory: hint while a big ZIP is created', page.evaluate('texts'))
+    page.unroute_all()
+    app.start()
+
     # --- Size of the window: the explorer fills it, everything is visible without scrolling (unless it is very low) ---
     app.open(images / 'test.gcm')
     page.click('#tab-explorer')

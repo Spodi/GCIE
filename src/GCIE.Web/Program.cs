@@ -108,9 +108,12 @@ namespace GCIE.Web
             return Json.Serialize(result, false);
         }
 
-        /// <summary>Passes a part of the compressed image that was opened last to the page (with setData).</summary>
+        /// <summary>
+        /// Passes a part of the compressed image that was opened last to the page (with setData). Returns null, or the reason if
+        /// this part of the image is damaged or missing. Everything else that goes wrong (e.g. not enough memory) is thrown.
+        /// </summary>
         [JSExport]
-        internal static void ReadImage([JSMarshalAs<JSType.Number>] long offset, int size)
+        internal static string ReadImage([JSMarshalAs<JSType.Number>] long offset, int size)
         {
             if (image == null)
             {
@@ -121,11 +124,19 @@ namespace GCIE.Web
                 buffer = new byte[size];
             }
             image.Seek(offset, SeekOrigin.Begin);
-            if (StreamUtil.ReadBlock(image, buffer, size) != size)
+            try
             {
-                throw new EndOfStreamException("Part of this file is missing from the image.");
+                if (StreamUtil.ReadBlock(image, buffer, size) != size)
+                {
+                    return "Part of this file is missing from the image.";
+                }
+            }
+            catch (InvalidDataException e)
+            {
+                return e.Message;
             }
             SetData(buffer.AsSpan(0, size));
+            return null;
         }
 
         /// <summary>

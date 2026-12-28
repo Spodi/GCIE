@@ -3,6 +3,7 @@ import { $, element, formatSize, icon, incomplete, percent, read, save } from '.
 import { createZip, safeName } from './zip.js';
 
 const maxRows = 500;
+const bigZip = 500e6; // from this size on, there is a hint about the memory
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const kinds = { D: 'Folder', T: 'TGC image', A: 'Archive', F: 'File' };
 
@@ -398,15 +399,19 @@ async function saveZip(folder) {
         setJobStatus(`${name} not created: ${missing(skipped)}.`, true);
         return;
     }
-    const run = job = createZip(entries, part => { $('zip-text').textContent = `Creating ${name} … ${percent(part)}`; });
-    setJobStatus(`Creating ${name} …`);
+    // Files of a compressed image are in the memory until the ZIP is saved. The page can't notice every time that it is not
+    // enough, sometimes the browser just closes it. So the user should know the reason before.
+    const memory = entries.reduce((sum, e) => sum + (e.source instanceof Blob ? 0 : e.size), 0);
+    const hint = memory >= bigZip ? ` This needs at least ${formatSize(memory)} of memory.` : '';
+    const run = job = createZip(entries, part => { $('zip-text').textContent = `Creating ${name} … ${percent(part)}.${hint}`; });
+    setJobStatus(`Creating ${name} … ${hint}`);
     try {
         const { blob, unreadable } = await run.result;
         save(blob, name);
         const text = missing(skipped + unreadable);
         endJob(run, text && `${name}: ${text}.`);
     } catch (error) {
-        endJob(run, error.message);
+        endJob(run, `Could not create ${name}. ${error.message}`);
     }
 }
 

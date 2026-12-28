@@ -77,7 +77,8 @@ const commands = {
         for (let done = 0; done < size;) {
             const count = Math.min(partSize, size - done);
             file = image;
-            app.ReadImage(offset + done, count);
+            const problem = app.ReadImage(offset + done, count);
+            if (problem) throw Object.assign(new Error(problem), { isDamaged: true });
             parts.push(takeData());
             done += count;
             if (performance.now() - paused > 50) {
@@ -113,7 +114,7 @@ self.onmessage = async e => {
     try {
         self.postMessage({ id, result: await commands[command](args, id) });
     } catch (error) {
-        self.postMessage({ id, error: error.message.split('\n')[0] });
+        self.postMessage({ id, error: error.message.split('\n')[0], isDamaged: !!error.isDamaged });
     } finally {
         canceled.delete(id);
     }

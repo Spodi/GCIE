@@ -28,15 +28,21 @@ export function createZip(entries, onProgress) {
         // Decompressing takes much longer than the rest, so it gets most of the progress
         const isCompressed = entries.some(e => e.source && !(e.source instanceof Blob));
         const share = isCompressed ? 0.9 : 0;
-        const parts = isCompressed ? await decompress(entries, part => onProgress(part * share), run => { current = run; return !isCanceled; }) : entries;
-        if (parts.length === 0) throw new Error('None of the files could be read from the image.');
-        current = pack(parts, part => onProgress(share + part * (1 - share)));
-        return { blob: await current.result, unreadable: entries.length - parts.length };
+        try {
+            const parts = isCompressed ? await decompress(entries, part => onProgress(part * share), run => { current = run; return !isCanceled; }) : entries;
+            if (parts.length === 0) throw Object.assign(new Error('None of the files could be read from the image.'), { isDamaged: true });
+            current = pack(parts, part => onProgress(share + part * (1 - share)));
+            return { blob: await current.result, unreadable: entries.length - parts.length };
+        } catch (error) {
+            if (!isCompressed || error.isDamaged) throw error;
+            // Browsers report this in very different ways, some don't at all and just close the page
+            throw new Error(`The browser may not have enough memory, try smaller folders. (${error.message})`);
+        }
     })();
     return { result, cancel: () => { isCanceled = true; current?.cancel(); } };
 }
 
-/** Replaces the parts of a compressed image by blobs. Files that can't be read are left out. */
+/** Replaces the parts of a compressed image by blobs. Files that are damaged or incomplete in the image are left out. */
 async function decompress(entries, onProgress, setCurrent) {
     const total = entries.reduce((sum, e) => sum + e.size, 0) || 1;
     const blobs = new Map();
@@ -48,6 +54,7 @@ async function decompress(entries, onProgress, setCurrent) {
         try {
             blobs.set(entry, await run.result);
         } catch (error) {
+            if (!error.isDamaged) throw error;
             console.warn(`Could not extract ${entry.path}. ${error.message}`);
         }
         done += entry.size;

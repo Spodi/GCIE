@@ -15,7 +15,7 @@ worker.onmessage = e => {
     if (!call) return; // canceled
     if (e.data.done !== undefined) { call.onProgress(e.data.done); return; }
     pending.delete(e.data.id);
-    if (e.data.error !== undefined) call.reject(new Error(e.data.error)); else call.resolve(e.data.result);
+    if (e.data.error !== undefined) call.reject(Object.assign(new Error(e.data.error), { isDamaged: e.data.isDamaged })); else call.resolve(e.data.result);
 };
 worker.onerror = e => markFailed(new Error('Could not start GCIE.' + (e.message ? ' ' + e.message : '')));
 async function call(command, args) {
