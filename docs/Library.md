@@ -57,7 +57,7 @@ using (Stream image = ImageFile.OpenRead("game.iso"))
     }
 }
 ```
-`ImageFile.OpenRead` decompresses CISO and GCZ images while they are read. The classes that take a path (for example `new Disc("game.iso")`) do the same. All offsets refer to the uncompressed image.
+`ImageFile.OpenRead` decompresses CISO, GCZ and RVZ images while they are read. The classes that take a path (for example `new Disc("game.iso")`) do the same. All offsets refer to the uncompressed image.
 
 `GetAllEntries()` returns all entries, including folders, TGC files and the contents of TGC files. A standalone TGC file is read with `new TGC("file.tgc")` in the same way. If the contents of a TGC file could not be read, its property `LoadError` contains the reason, and the file is still listed.
 

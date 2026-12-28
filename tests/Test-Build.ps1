@@ -170,7 +170,7 @@ try {
         [void](Invoke-Program $gcie @($image, '-NoPause', '-NoUpdate', '-Extract', '.', '-Destination', $plainOut))
         $plainFiles = @(Get-ChildItem -LiteralPath $plainOut -Recurse -File)
         $plainList = (Invoke-Program $gcie @($image, '-ListFiles', 'JsonLines')).Out -join "`n"
-        foreach ($format in 'ciso', 'gcz') {
+        foreach ($format in 'ciso', 'gcz', 'rvz') {
             $compressed = Join-Path $images "test.$format"
             $compressedOut = Join-Path $work "compressed-$format"
             $r = Invoke-Program $gcie @($compressed, '-NoPause', '-NoUpdate', '-Extract', '.', '-Destination', $compressedOut)
@@ -190,6 +190,14 @@ try {
         $r = Invoke-Program $gcie @($damaged, '-NoPause', '-NoUpdate', '-Destination', (Join-Path $work 'damaged-gcz'))
         Assert ($r.ExitCode -ne 0 -and @($r.Err | Where-Object { $_ -like '*The GCZ data is damaged: the checksum of block * is wrong.*' }).Count -eq 1) 'GCZ: damaged data reported'
         Assert (-not (Test-Path -LiteralPath (Join-Path $work 'damaged-gcz/TLoZ-MM-GC-US.z64'))) 'GCZ: no file with damaged data'
+
+        # The checksum of the header is the only one that RVZ has
+        $damaged = Join-Path $work 'damaged.rvz'
+        $bytes = [System.IO.File]::ReadAllBytes((Join-Path $images 'test.rvz'))
+        $bytes[0x50] = $bytes[0x50] -bxor 1
+        [System.IO.File]::WriteAllBytes($damaged, $bytes)
+        $r = Invoke-Program $gcie @($damaged, '-NoPause', '-NoUpdate', '-Destination', (Join-Path $work 'damaged-rvz'))
+        Assert ($r.ExitCode -eq 1 -and @($r.Err | Where-Object { $_ -like '*The RVZ header is damaged: its checksum is wrong.*' }).Count -eq 1) 'RVZ: damaged header reported'
 
         # Several images at once
         $out5 = Join-Path $work 'out5'

@@ -21,6 +21,9 @@ namespace GC
         /// <summary>The file with the blocks.</summary>
         internal Stream File { get; }
 
+        /// <summary>Format of the file (not of the image in it).</summary>
+        public abstract ImageFormat Format { get; }
+
         protected long BlockSize { get; set; }
 
         /// <summary>
@@ -92,6 +95,34 @@ namespace GC
         }
     }
 
+    /// <summary>An image whose blocks have to be decompressed as a whole. The last one is kept, as most reads continue in it.</summary>
+    public abstract class CompressedBlockStream : BlockStream
+    {
+        private byte[] current;
+        private long currentBlock = -1;
+
+        protected CompressedBlockStream(Stream file) : base(file) { }
+
+        /// <summary>Decompresses a block into target, which has the size of a block. false if the file ends before that.</summary>
+        protected abstract bool ReadBlock(long block, byte[] target);
+
+        protected override int ReadPart(long block, int start, byte[] target, int offset, int count)
+        {
+            if (block != currentBlock)
+            {
+                currentBlock = -1; // in case of an error, the buffer has parts of both blocks
+                current = current ?? new byte[BlockSize];
+                if (!ReadBlock(block, current))
+                {
+                    return 0;
+                }
+                currentBlock = block;
+            }
+            Array.Copy(current, start, target, offset, count);
+            return count;
+        }
+    }
+
     /// <summary>
     /// CISO ("compact ISO"): not compressed, but blocks that only consist of zeros or unused data are left out. After the magic
     /// number and the block size, the header has one byte for every possible block: 1 if it is stored.
@@ -124,6 +155,8 @@ namespace GC
             }
         }
 
+        public override ImageFormat Format => ImageFormat.CISO;
+
         /// <summary>The biggest possible size. The format doesn't store the size of the original image.</summary>
         public override long Length => stored.Length * BlockSize;
 
@@ -144,7 +177,7 @@ namespace GC
     /// GCZ, the old compressed format of Dolphin: every block is compressed on its own (zlib), or stored unchanged if that
     /// would not be smaller. Layout as in Dolphin (Source/Core/DiscIO/CompressedBlob.cpp).
     /// </summary>
-    public sealed class GCZStream : BlockStream
+    public sealed class GCZStream : CompressedBlockStream
     {
         private const int HeaderLength = 0x20;
         private const ulong StoredFlag = 1UL << 63;
@@ -154,9 +187,6 @@ namespace GC
         private readonly uint[] checksums;
         private readonly long dataOffset;
         private readonly byte[] input;
-        // The last block that was read. Most reads are small and continue in the same block.
-        private readonly byte[] current;
-        private long currentBlock = -1;
 
         public GCZStream(Stream file) : base(file)
         {
@@ -195,27 +225,12 @@ namespace GC
             }
             offsets[count] = compressedSize;
             input = new byte[BlockSize];
-            current = new byte[BlockSize];
         }
 
+        public override ImageFormat Format => ImageFormat.GCZ;
         public override long Length { get; }
 
-        protected override int ReadPart(long block, int start, byte[] target, int offset, int count)
-        {
-            if (block != currentBlock)
-            {
-                currentBlock = -1; // in case of an error, the buffer has parts of both blocks
-                if (!ReadBlock(block))
-                {
-                    return 0;
-                }
-                currentBlock = block;
-            }
-            Array.Copy(current, start, target, offset, count);
-            return count;
-        }
-
-        private bool ReadBlock(long block)
+        protected override bool ReadBlock(long block, byte[] target)
         {
             bool isStored = (offsets[block] & StoredFlag) != 0;
             ulong start = offsets[block] & ~StoredFlag;
@@ -226,7 +241,7 @@ namespace GC
                 throw new InvalidDataException("The GCZ data is damaged: the position of block " + block + " is wrong.");
             }
             int size = (int)(end - start);
-            byte[] data = isStored ? current : input;
+            byte[] data = isStored ? target : input;
             // Not above the end of the file, so the sum can't be too big either
             if (start > (ulong)File.Length || !TryReadFile(dataOffset + (long)start, data, size))
             {
@@ -242,7 +257,7 @@ namespace GC
                 using (MemoryStream compressed = new MemoryStream(input, 2, size - 2, false))
                 using (DeflateStream inflate = new DeflateStream(compressed, CompressionMode.Decompress))
                 {
-                    if (StreamUtil.ReadBlock(inflate, current, current.Length) != current.Length)
+                    if (StreamUtil.ReadBlock(inflate, target, target.Length) != target.Length)
                     {
                         throw new InvalidDataException("The GCZ data is damaged: block " + block + " is too short.");
                     }

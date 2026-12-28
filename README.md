@@ -1,9 +1,9 @@
 # GameCube Image Extractor (GCIE)
-GCIE extracts and lists files in GameCube disc images (ISO/GCM, CISO, GCZ), TGC files and RARC archives. By default, it extracts the Ocarina of Time, Master Quest and Majora's Mask ROMs supported by the Harbour Masters ports and verifies them against the lists of supported ROMs of Ship of Harkinian and 2 Ship 2 Harkinian. Any other file can be extracted by name, and all files can be listed. Existing N64 ROMs can be verified in the same way, for example ROMs dumped from a cartridge.
+GCIE extracts and lists files in GameCube disc images (ISO/GCM, CISO, GCZ, RVZ), TGC files and RARC archives. By default, it extracts the Ocarina of Time, Master Quest and Majora's Mask ROMs supported by the Harbour Masters ports and verifies them against the lists of supported ROMs of Ship of Harkinian and 2 Ship 2 Harkinian. Any other file can be extracted by name, and all files can be listed. Existing N64 ROMs can be verified in the same way, for example ROMs dumped from a cartridge.
 
 It is available as a [web app](#web-app), as a [program](#download) for Windows, Linux and macOS, and as a [PowerShell module](docs/PowerShell-Module.md).
 
-The compressed image formats WIA and RVZ are not supported. The web app cannot read CISO and GCZ either. Dolphin can convert them to ISO or extract the TGC file that contains the ROM, which GCIE can then open.
+WIA images and RVZ images with bzip2 or LZMA are not supported. The web app cannot read any of the compressed formats yet. Dolphin can convert them to ISO or extract the TGC file that contains the ROM, which GCIE can then open.
 
 ## Web app
 **<https://spodi.github.io/GCIE/>**

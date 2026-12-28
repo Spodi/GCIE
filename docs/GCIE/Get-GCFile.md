@@ -35,11 +35,11 @@ This cmdlet has no aliases.
 
 ## DESCRIPTION
 
-Returns one object per file in the file system of a GameCube disc image (ISO/GCM, CISO, GCZ) or a standalone TGC file. TGC files are returned as entries of their own, and their contents are returned as well, also of nested TGC files. Folders are not returned.
+Returns one object per file in the file system of a GameCube disc image (ISO/GCM, CISO, GCZ, RVZ) or a standalone TGC file. TGC files are returned as entries of their own, and their contents are returned as well, also of nested TGC files. Folders are not returned.
 
 A RARC archive (usually .arc, .szs or .szp, also compressed with Yaz0 or Yay0) can be read as well. The offsets of its files refer to the decompressed archive. Archives inside of an image are treated as normal files, so they have to be extracted first.
 
-Each object contains the full path in the image (FullName), the offset in the image (FileOffset) and the size. For compressed images (CISO, GCZ) the offset refers to the uncompressed image. The objects can be passed to Export-GCFile.
+Each object contains the full path in the image (FullName), the offset in the image (FileOffset) and the size. For compressed images (CISO, GCZ, RVZ) the offset refers to the uncompressed image. The objects can be passed to Export-GCFile.
 
 ## EXAMPLES
 
@@ -124,7 +124,7 @@ HelpMessage: ''
 
 ### -Path
 
-One or more GameCube disc images (ISO/GCM, CISO, GCZ), standalone TGC files or RARC archives. Wildcards are allowed. Relative paths are resolved against the current PowerShell location.
+One or more GameCube disc images (ISO/GCM, CISO, GCZ, RVZ), standalone TGC files or RARC archives. Wildcards are allowed. Relative paths are resolved against the current PowerShell location.
 
 ```yaml
 Type: System.String[]

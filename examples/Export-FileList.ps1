@@ -11,7 +11,7 @@ Works in Windows PowerShell 5.1 and PowerShell 7.
 #>
 [CmdletBinding()]
 param (
-    # A GameCube image (ISO/GCM, CISO, GCZ) or TGC file.
+    # A GameCube image (ISO/GCM, CISO, GCZ, RVZ) or TGC file.
     [Parameter(Mandatory, Position = 0)]
     [string] $LiteralPath,
     # The CSV file to write.

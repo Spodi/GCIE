@@ -55,7 +55,7 @@ namespace GC
     }
 
     /// <summary>
-    /// File formats that ImageFile.GetFormat() can tell apart. WIA and RVZ can't be read by this library.
+    /// File formats that ImageFile.GetFormat() can tell apart. WIA can't be read by this library.
     /// The compressed formats are recognized to be able to give a helpful error message, as they can contain GameCube discs.
     /// Wii-only formats (plain Wii discs, WBFS) are not recognized on purpose and return Unknown.
     /// </summary>

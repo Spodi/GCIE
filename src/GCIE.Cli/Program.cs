@@ -19,7 +19,7 @@ namespace GCIE.Cli
         private const string Usage =
 @"GameCube Image Extractor
 
-Extracts or lists files from GameCube images (gcm/iso, ciso, gcz) and standalone .tgc files,
+Extracts or lists files from GameCube images (gcm/iso, ciso, gcz, rvz) and standalone .tgc files,
 and verifies N64 ROMs against the lists of supported ROMs of the Harbour Masters ports.
 Each file is handled by its content: from images the supported OoT, MQ and MM ROMs are extracted
 and verified, N64 ROMs are verified. RARC archives (arc/szs/szp), for example extracted from an image, can be
@@ -334,7 +334,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 return false;
             }
 
-            if (format == ImageFormat.GCM || format == ImageFormat.TGC || format == ImageFormat.CISO || format == ImageFormat.GCZ)
+            if (ImageFile.CanRead(format))
             {
                 ProcessImage(fullPath);
                 return true;
@@ -367,7 +367,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 GetHashCheck().Add(fullPath, true);
                 return true;
             }
-            Log.Error("\"" + Path.GetFileName(fullPath) + "\" is not supported. GCIE reads GameCube images (ISO, GCM, CISO, GCZ, TGC), RARC archives and N64 ROMs.");
+            Log.Error("\"" + Path.GetFileName(fullPath) + "\" is not supported. GCIE reads GameCube images (ISO, GCM, CISO, GCZ, RVZ, TGC), RARC archives and N64 ROMs.");
             return false;
         }
 
@@ -473,7 +473,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                     return;
                 }
 
-                ShowInput(fileInfo, format + (stream is CISOStream ? " (CISO)" : stream is GCZStream ? " (GCZ)" : ""), gcHeader);
+                ShowInput(fileInfo, format + (stream is BlockStream blocks ? " (" + blocks.Format + ")" : ""), gcHeader);
 
                 List<FileEntry> list = allEntries.OfType<FileEntry>().ToList();
 

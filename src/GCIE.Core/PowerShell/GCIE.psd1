@@ -6,7 +6,7 @@
     GUID                 = '6bdb3c35-95e7-483c-8762-df3ee018ca34'
     Author               = 'Spodi'
     Copyright            = 'Copyright (C) 2024-2026 Spodi. MIT License.'
-    Description          = 'GameCube Image Extractor: reads GameCube disc images (ISO/GCM, CISO, GCZ), TGC files and RARC archives, extracts files and the embedded N64 ROMs, and verifies N64 ROMs against lists of supported ROMs.'
+    Description          = 'GameCube Image Extractor: reads GameCube disc images (ISO/GCM, CISO, GCZ, RVZ), TGC files and RARC archives, extracts files and the embedded N64 ROMs, and verifies N64 ROMs against lists of supported ROMs.'
     PowerShellVersion    = '5.1'
     CompatiblePSEditions = @('Desktop', 'Core')
     FormatsToProcess     = @('GCIE.Format.ps1xml')

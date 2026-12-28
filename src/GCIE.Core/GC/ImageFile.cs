@@ -61,7 +61,7 @@ namespace GC
         }
 
         /// <summary>
-        /// Opens an image for reading. A CISO or GCZ image is decompressed while it is read (see BlockStream), all others are
+        /// Opens an image for reading. A CISO, GCZ or RVZ image is decompressed while it is read (see BlockStream), all others are
         /// returned as they are. Use GetFormat with the stream to get the format of the content.
         /// </summary>
         public static Stream OpenRead(string path)
@@ -74,8 +74,8 @@ namespace GC
                 {
                     case ImageFormat.CISO: return new CISOStream(file);
                     case ImageFormat.GCZ: return new GCZStream(file);
-                    case ImageFormat.WIA:
-                    case ImageFormat.RVZ: throw new NotSupportedException(GetNotSupportedMessage(format));
+                    case ImageFormat.RVZ: return new RVZStream(file);
+                    case ImageFormat.WIA: throw new NotSupportedException(GetNotSupportedMessage(format));
                     default: return file;
                 }
             }
@@ -84,6 +84,12 @@ namespace GC
                 file.Dispose();
                 throw;
             }
+        }
+
+        /// <summary>Whether OpenRead can read files of this format.</summary>
+        public static bool CanRead(ImageFormat format)
+        {
+            return format != ImageFormat.Unknown && format != ImageFormat.WIA;
         }
 
         /// <summary>Text for the user about a compressed format that can't be read.</summary>

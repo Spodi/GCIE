@@ -1,10 +1,11 @@
 """Builds small synthetic GameCube test images (GCM with embedded TGCs, a GCM with ROMs in every byte order, a GCM with
-names that point outside of the output folder, a GCM with names that are not possible on Windows, a standalone TGC, and the first image as CISO and GCZ) and a RARC archive, plain and compressed with Yaz0 and Yay0.
+names that point outside of the output folder, a GCM with names that are not possible on Windows, a standalone TGC, and the first image as CISO, GCZ and RVZ) and a RARC archive, plain and compressed with Yaz0 and Yay0.
 
 Usage: python3 -I mkimg.py <outdir>
 
 The ROMs are random data with a plausible N64 header. Used by Test-Build.ps1.
 """
+import hashlib
 import os
 import struct
 import sys
@@ -144,6 +145,61 @@ def gcz(data, block=0x1000):
             + struct.pack(f'<{count}Q', *pointers) + struct.pack(f'<{count}I', *checksums) + stored)
 
 
+SEED = bytes(range(1, 69))
+
+
+def junk(skip, count):
+    """The random numbers that fill the unused space of a disc, generated from SEED."""
+    values = list(struct.unpack('>17I', SEED))
+    for i in range(17, 521):
+        values.append((values[i - 17] << 23 & 0xFFFFFFFF) ^ values[i - 16] >> 9 ^ values[i - 1])
+    out = bytearray()
+    for step in range((skip + count) // 2084 + 5):
+        if step >= 4:
+            for v in values:
+                out += bytes([v >> 24, v >> 18 & 0xFF, v >> 8 & 0xFF, v & 0xFF])
+        for i in range(521):
+            values[i] ^= values[i - 32]
+    return bytes(out[skip:skip + count])
+
+
+def rvz(data, junk_start, junk_size, group=0x8000):
+    """Uses all ways to store a group. Python can't compress Zstandard, so only blocks that are stored unchanged are used."""
+    def zstandard(plain):
+        return struct.pack('<IBBI', 0xFD2FB528, 0x80, 0x50, len(plain)) + (len(plain) << 3 | 1).to_bytes(3, 'little') + plain
+
+    blocks = [data[i:i + group] for i in range(0, len(data), group)]
+    entries, stored, used = bytearray(), bytearray(), set()
+    first = 0x48 + 0xDC
+    for number, plain in enumerate(blocks):
+        start = junk_start - number * group
+        packed = 0
+        if not any(plain):
+            part, flag, kind = b'', 0, 'zeros'
+        elif 0 <= start < group:
+            assert plain[start:start + junk_size] == junk(start, junk_size)
+            part = struct.pack('>I', start) + plain[:start] + struct.pack('>I', junk_size | 1 << 31) + SEED
+            part += struct.pack('>I', len(plain) - start - junk_size) + plain[start + junk_size:]
+            packed = len(part)
+            part, flag, kind = zstandard(part), 1 << 31, 'junk'
+        elif number % 2:
+            part, flag, kind = plain, 0, 'unchanged'
+        else:
+            part, flag, kind = zstandard(plain), 1 << 31, 'compressed'
+        used.add(kind)
+        entries += struct.pack('>III', (first + len(stored)) // 4, len(part) | flag, packed)
+        stored += part + bytes(-len(part) % 4)
+    assert len(used) == 4, used
+    raw = zstandard(struct.pack('>QQII', 0x80, len(data) - 0x80, 0, len(blocks)))
+    table = zstandard(entries)
+    raw_offset = first + len(stored)
+    disc = struct.pack('>IIiI', 1, 5, 5, group) + data[:0x80] + struct.pack('>IIQ', 0, 0x30, 0) + hashlib.sha1(b'').digest()
+    disc += struct.pack('>IQIIQI', 1, raw_offset, len(raw), len(blocks), raw_offset + len(raw), len(table)) + bytes(8)
+    size = raw_offset + len(raw) + len(table)
+    head = b'RVZ\x01' + struct.pack('>III', 0x01000000, 0x00030000, len(disc)) + hashlib.sha1(disc).digest() + struct.pack('>QQ', len(data), size)
+    return head + hashlib.sha1(head).digest() + disc + stored + raw + table
+
+
 def matches(data):
     """The steps of Yaz0 and Yay0 with the longest match for every position: (byte, None) or (length, distance)."""
     pos = 0
@@ -252,7 +308,7 @@ os.makedirs(out, exist_ok=True)
 inner = [('zlp_f.n64', rom('THE LEGEND OF ZELDA', 'NZLP')), ('sub', [('a.bin', os.urandom(300))])]
 nested = [('deep.tgc', tgc([('urazlp_f.n64', rom('ZELDA MASTER QUEST', 'NZLP'))])), ('x.txt', b'hello')]
 tree = [
-    ('opening.bnr', os.urandom(6496)),
+    ('opening.bnr', os.urandom(1000) + junk(1000, 5496)),  # the junk data is for the RVZ image
     ('tgc', [
         ('zelda.tgc', tgc(inner)),
         ('Nested.TGC', tgc(nested)),
@@ -268,6 +324,8 @@ with open(os.path.join(out, 'test.ciso'), 'wb') as f:
     f.write(ciso(image))
 with open(os.path.join(out, 'test.gcz'), 'wb') as f:
     f.write(gcz(image))
+with open(os.path.join(out, 'test.rvz'), 'wb') as f:
+    f.write(rvz(image + bytes(0x10000), image.index(junk(1000, 5496)), 5496))
 # ROMs in every byte order, named with the wrong extension, to test the extension by content
 big = rom('ZELDA BYTE ORDER', 'NZLE')
 swapped = b''.join(big[i + 1:i + 2] + big[i:i + 1] for i in range(0, len(big), 2))

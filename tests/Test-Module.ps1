@@ -121,7 +121,7 @@ try {
     # --- Compressed images ---
     $expected = @(Get-GCFile $image -WarningAction SilentlyContinue | ForEach-Object { "$($_.FullName) $($_.FileOffset) $($_.Size)" }) -join ','
     $hash = (Get-FileHash -LiteralPath (Join-Path $roms 'TLoZ-MM-GC-US.z64')).Hash
-    foreach ($name in 'test.ciso', 'test.gcz') {
+    foreach ($name in 'test.ciso', 'test.gcz', 'test.rvz') {
         $source = Join-Path $ImageFolder $name
         $files = @(Get-GCFile $source -WarningAction SilentlyContinue)
         $written = @($files | Where-Object Name -EQ 'zelda2e.n64' | Export-GCFile -Destination (Join-Path $WorkFolder $name) -PassThru)
@@ -201,7 +201,7 @@ try {
         Assert ($caught -is [System.IO.IOException] -or $caught -is [System.IO.InvalidDataException]) "RARC: $($case.Name) is reported ($($caught.Message))"
     }
 
-    # --- Zstandard (only in the library so far) ---
+    # --- Zstandard (used by RVZ images) ---
     # Made with the official library. Together they use every kind of block, literals and tables of the format.
     $vectors = @(
         @{ Size = 3813; Hash = 'FDE0BAB5D12A80E5C8B781426889C4E3F86631298711270ABBFFA889A9DCB991'; Data = 'KLUv/QBYRAAACO0BABaonBBaZgB+AQAA' }
