@@ -18,7 +18,8 @@ namespace GCIE.PowerShell
     }
 
     /// <summary>
-    /// Lists the files of a GameCube disc image or a standalone TGC file, including TGC files and their contents (also nested ones).
+    /// Lists the files of a GameCube disc image or a standalone TGC file, including TGC files and their contents (also nested
+    /// ones), or the files of a RARC archive.
     /// </summary>
     [Cmdlet(VerbsCommon.Get, "GCFile", DefaultParameterSetName = "Path")]
     [OutputType(typeof(FileEntry))]
@@ -32,8 +33,7 @@ namespace GCIE.PowerShell
         protected override void ProcessFile(string path)
         {
             WildcardPattern pattern = string.IsNullOrEmpty(Filter) ? null : new WildcardPattern(Filter, WildcardOptions.IgnoreCase | WildcardOptions.CultureInvariant);
-            ImageReader.Read(path, Log, out FSEntry[] entries);
-            foreach (FileEntry file in entries.OfType<FileEntry>())
+            foreach (FileEntry file in ImageReader.ReadFiles(path, Log))
             {
                 if (pattern == null || pattern.IsMatch(file.FullName))
                 {

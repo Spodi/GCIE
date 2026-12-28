@@ -325,7 +325,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                     // The format is detected by the content, the file extension doesn't matter (except for ROMs, see below).
                     format = ImageFile.GetFormat(stream);
                     romOrder = N64.RomHeader.GetByteOrder(stream);
-                    isArchive = format == ImageFormat.Unknown && RARC.IsRARC(stream, new FileEntry { Size = (uint)Math.Min(stream.Length, uint.MaxValue) });
+                    isArchive = format == ImageFormat.Unknown && RARC.IsRARC(stream);
                 }
             }
             catch (Exception e)
@@ -410,16 +410,8 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             ShowInput(fileInfo, "RARC" + (archive.IsCompressed ? " (compressed)" : ""), "-");
 
             // The decompressed archive takes the place of the image, so all offsets refer to it
-            List<RARCEntry> files = archive.Entries.Where(e => !e.IsDirectory).ToList();
-            List<FileEntry> list = files.Select(e => new FileEntry
-            {
-                Index = (uint)e.Index,
-                RelativePath = e.Path,
-                Name = e.Name,
-                FileOffset = (uint)Math.Min(e.Offset, uint.MaxValue),
-                Size = e.Size,
-            }).ToList();
-            int compressed = files.Count(e => (e.Attributes & RARCAttributes.Compressed) != 0);
+            List<FileEntry> list = archive.GetFiles().ToList();
+            int compressed = archive.Entries.Count(e => !e.IsDirectory && (e.Attributes & RARCAttributes.Compressed) != 0);
             if (compressed > 0 && listFiles == null)
             {
                 Log.Info(compressed + (compressed == 1 ? " file in this archive is" : " files in this archive are") + " compressed individually. Extracted files stay compressed in this case.");

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using GCIE;
 
 namespace GC
@@ -85,6 +86,8 @@ namespace GC
         private const int MaxDepth = 100;
 
         private readonly byte[] data;
+        // Full path of the archive if it was read from the disk
+        private readonly string filePath;
 
         /// <summary>Whether the whole archive was compressed (with Yaz0 or Yay0).</summary>
         public bool IsCompressed { get; }
@@ -96,7 +99,10 @@ namespace GC
         public RARCEntry[] Entries { get; }
 
         /// <summary>An archive on the disk.</summary>
-        public RARC(string file) : this(ReadFile(file)) { }
+        public RARC(string file) : this(ReadFile(file))
+        {
+            filePath = System.IO.Path.GetFullPath(file);
+        }
 
         public RARC(FileInfo file) : this(file.FullName) { }
 
@@ -147,6 +153,13 @@ namespace GC
             }
             buffer = new byte[Magic.Length];
             return TryRead(stream, entry, offset, buffer) && ByteArrays.StartsWith(buffer, 0, Magic);
+        }
+
+        /// <summary>Whether a file on the disk is a RARC archive, compressed or not. Borrows the stream.</summary>
+        public static bool IsRARC(FileStream stream)
+        {
+            StreamUtil.AssertReadable(stream);
+            return IsRARC(stream, new FileEntry { Size = (uint)Math.Min(stream.Length, uint.MaxValue) });
         }
 
         /// <summary>Whether the data of a file is a RARC archive, compressed or not.</summary>
@@ -212,6 +225,23 @@ namespace GC
                 throw new EndOfStreamException("Part of \"" + name + "\" is missing from the image.");
             }
             return result;
+        }
+
+        /// <summary>
+        /// The files of the archive in the same form as those of an image, without the folders. They can be written like them
+        /// (FileEntry.WriteFile, FileExporter). FileOffset refers to the decompressed archive.
+        /// </summary>
+        public FileEntry[] GetFiles()
+        {
+            return Entries.Where(e => !e.IsDirectory).Select(e => new FileEntry(this)
+            {
+                ImagePath = filePath,
+                Index = (uint)e.Index,
+                RelativePath = e.Path,
+                Name = e.Name,
+                FileOffset = (uint)Math.Min(e.Offset, uint.MaxValue),
+                Size = e.Size,
+            }).ToArray();
         }
 
         /// <summary>The whole archive after decompressing it (not a copy). RARCEntry.Offset refers to this data.</summary>

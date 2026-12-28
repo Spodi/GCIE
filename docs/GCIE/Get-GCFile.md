@@ -13,7 +13,7 @@ title: Get-GCFile
 
 ## SYNOPSIS
 
-Lists the files of a GameCube disc image or a standalone TGC file.
+Lists the files of a GameCube disc image, a standalone TGC file or a RARC archive.
 
 ## SYNTAX
 
@@ -36,6 +36,8 @@ This cmdlet has no aliases.
 ## DESCRIPTION
 
 Returns one object per file in the file system of a GameCube disc image (uncompressed GCM/ISO) or a standalone TGC file. TGC files are returned as entries of their own, and their contents are returned as well, also of nested TGC files. Folders are not returned.
+
+A RARC archive (usually .arc, .szs or .szp, also compressed with Yaz0 or Yay0) can be read as well. The offsets of its files refer to the decompressed archive. Archives inside of an image are treated as normal files, so they have to be extracted first.
 
 Each object contains the full path in the image (FullName), the offset in the image (FileOffset) and the size. The objects can be passed to Export-GCFile.
 
@@ -64,6 +66,14 @@ Get-ChildItem *.iso | Get-GCFile | Where-Object Size -gt 10MB | Sort-Object Size
 ```
 
 Searches all images in the current folder for files larger than 10 MB.
+
+### Example 4: Extract the files of an archive
+
+```powershell
+Get-GCFile mario.szs | Export-GCFile -Destination mario
+```
+
+Extracts all files of a RARC archive to the folder mario.
 
 ## PARAMETERS
 
@@ -114,7 +124,7 @@ HelpMessage: ''
 
 ### -Path
 
-One or more GameCube disc images (uncompressed GCM/ISO) or standalone TGC files. Wildcards are allowed. Relative paths are resolved against the current PowerShell location.
+One or more GameCube disc images (uncompressed GCM/ISO), standalone TGC files or RARC archives. Wildcards are allowed. Relative paths are resolved against the current PowerShell location.
 
 ```yaml
 Type: System.String[]
@@ -144,7 +154,7 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ### System.String[]
 
-Paths to images or TGC files.
+Paths to images, TGC files or RARC archives.
 
 ### System.IO.FileInfo
 

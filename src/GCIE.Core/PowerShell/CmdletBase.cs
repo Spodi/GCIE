@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Management.Automation;
 
 namespace GCIE.PowerShell
@@ -145,6 +146,8 @@ namespace GCIE.PowerShell
                     entries = tgc.GetAllEntries();
                     image = tgc;
                     break;
+                case GC.ImageFormat.Unknown when IsArchive(path):
+                    throw new NotSupportedException("\"" + System.IO.Path.GetFileName(path) + "\" is a RARC archive. Use Get-GCFile to list its files.");
                 case GC.ImageFormat.Unknown:
                     throw new InvalidDataException("\"" + System.IO.Path.GetFileName(path) + "\" is not supported. This command reads GameCube images (ISO, GCM, TGC).");
                 default:
@@ -158,6 +161,44 @@ namespace GCIE.PowerShell
                 }
             }
             return image;
+        }
+
+        /// <summary>The files of a GameCube image, a TGC file (see Read) or a RARC archive.</summary>
+        public static GC.FileEntry[] ReadFiles(string path, ILog log)
+        {
+            if (GC.ImageFile.GetFormat(path) != GC.ImageFormat.Unknown)
+            {
+                Read(path, log, out GC.FSEntry[] entries);
+                return entries.OfType<GC.FileEntry>().ToArray();
+            }
+            string name = System.IO.Path.GetFileName(path);
+            if (!IsArchive(path))
+            {
+                throw new InvalidDataException("\"" + name + "\" is not supported. This command reads GameCube images (ISO, GCM, TGC) and RARC archives.");
+            }
+            GC.RARC archive;
+            try
+            {
+                archive = new GC.RARC(path);
+            }
+            catch (Exception e)
+            {
+                throw new InvalidDataException("Could not read the archive \"" + name + "\". " + Errors.GetInnerMessage(e), e);
+            }
+            int compressed = archive.Entries.Count(e => !e.IsDirectory && (e.Attributes & GC.RARCAttributes.Compressed) != 0);
+            if (compressed > 0)
+            {
+                log.Info(compressed + (compressed == 1 ? " file in \"" : " files in \"") + name + (compressed == 1 ? "\" is" : "\" are") + " compressed individually. Extracted files stay compressed in this case.");
+            }
+            return archive.GetFiles();
+        }
+
+        private static bool IsArchive(string path)
+        {
+            using (FileStream stream = StreamUtil.OpenRead(path))
+            {
+                return GC.RARC.IsRARC(stream);
+            }
         }
     }
 }

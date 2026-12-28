@@ -118,7 +118,37 @@ try {
     Get-GCFile $cut -Filter '*zelda2e.n64' -WarningAction SilentlyContinue | Export-GCFile -Destination $WorkFolder -Force -ErrorAction SilentlyContinue -ErrorVariable exportError
     Assert ("$exportError" -eq 'Could not extract "/zelda2e.n64". Part of this file is missing from the image.') "Export-GCFile: incomplete file reported ($exportError)"
 
-    # --- RARC archives, Yaz0 and Yay0 (only in the library so far, not used by the cmdlets) ---
+    # --- RARC archives with the cmdlets ---
+    $expected = @{}
+    foreach ($entry in (New-Object GC.RARC (Join-Path $ImageFolder 'plain.arc')).Entries) {
+        if (-not $entry.IsDirectory) { $expected[$entry.FullName] = [System.BitConverter]::ToString($entry.GetData()) }
+    }
+    foreach ($name in 'plain.arc', 'packed.szs', 'packed.szp') {
+        $source = Join-Path $ImageFolder $name
+        $out3 = Join-Path $WorkFolder "archive-$name"
+        $files = @(Get-ChildItem -LiteralPath $source | Get-GCFile)
+        $written = @($files | Export-GCFile -Destination $out3 -PassThru)
+        $same = @($files | Where-Object {
+                [System.BitConverter]::ToString([System.IO.File]::ReadAllBytes((Join-Path $out3 $_.FullName.TrimStart('/')))) -ceq $expected[$_.FullName]
+            })
+        Assert ($files.Count -eq 4 -and $written.Count -eq 4 -and $same.Count -eq 4 -and $files[0].ImagePath -eq $source) "Get-GCFile | Export-GCFile: $name"
+    }
+    Assert (@(Get-GCFile (Join-Path $ImageFolder 'packed.szs') -Filter '/sub/*').Count -eq 2) 'Get-GCFile -Filter with an archive'
+    # Files of images and archives in one pipeline
+    $written = @(Get-GCFile $image, (Join-Path $ImageFolder 'packed.szs') -Filter '*t*.*' -WarningAction SilentlyContinue | Export-GCFile -Destination (Join-Path $WorkFolder 'mixed') -PassThru)
+    Assert (@($written | Where-Object Name -EQ 'text.txt').Count -eq 1 -and $written.Count -gt 1) "Export-GCFile: image and archive together ($($written.Count) files)"
+    Assert ((Get-GCFile (Join-Path $ImageFolder 'packed.szs') -Filter '/text.txt' | ConvertTo-Json -Depth 3 -Compress).Length -lt 2000) 'Get-GCFile: archive data is not part of the object'
+    $damaged = Join-Path $WorkFolder 'damaged.szs'
+    [System.IO.File]::WriteAllBytes($damaged, [byte[]][System.IO.File]::ReadAllBytes((Join-Path $ImageFolder 'packed.szs'))[0..200])
+    $archiveError = $null
+    $files = @(Get-GCFile $damaged, (Join-Path $ImageFolder 'plain.arc') -ErrorAction SilentlyContinue -ErrorVariable archiveError)
+    Assert ($files.Count -eq 4 -and "$archiveError" -like 'Could not read the archive "damaged.szs". *') "Get-GCFile: damaged archive reported ($archiveError)"
+    $archiveError = $null
+    Get-GCImage (Join-Path $ImageFolder 'plain.arc') -ErrorAction SilentlyContinue -ErrorVariable archiveError
+    Export-GCN64Rom (Join-Path $ImageFolder 'packed.szs') -Destination $WorkFolder -ErrorAction SilentlyContinue -ErrorVariable +archiveError
+    Assert (@($archiveError | Where-Object { "$_" -like '*is a RARC archive. Use Get-GCFile*' }).Count -eq 2) "Get-GCImage, Export-GCN64Rom: archives are not images"
+
+    # --- RARC archives, Yaz0 and Yay0 (classes of the library) ---
     $plain = New-Object GC.RARC (Join-Path $ImageFolder 'plain.arc')
     $packed = New-Object GC.RARC (Join-Path $ImageFolder 'packed.szs')
     $names = '/text.txt,/sub/,/sub/deeper/,/sub/deeper/' + [string][char]0x65E5 + [char]0x672C + [char]0x8A9E + '.bin,/sub/packed.bin,/empty/,/nothing.bin'

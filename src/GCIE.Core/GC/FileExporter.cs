@@ -49,7 +49,7 @@ namespace GC
         // Files that are in the way of a folder. Each one is only reported once.
         private readonly HashSet<string> blockingFiles = new HashSet<string>(PathComparison.Comparer);
         // Images opened by this exporter (for the overload without a stream), by path
-        private readonly Dictionary<string, FileStream> streams = new Dictionary<string, FileStream>(PathComparison.Comparer);
+        private readonly Dictionary<string, Stream> streams = new Dictionary<string, Stream>(PathComparison.Comparer);
 
         /// <param name="destination">Output folder (relative paths are resolved against the current directory). Created when needed.</param>
         public FileExporter(string destination, bool force, ILog log)
@@ -165,13 +165,14 @@ namespace GC
 
         private Stream GetStream(FileEntry entry)
         {
-            if (!StreamUtil.HasPath(entry.ImagePath))
+            // Files of an archive are already in memory. This stream costs nothing and needs no Dispose.
+            if (entry.IsInArchive || !StreamUtil.HasPath(entry.ImagePath))
             {
-                throw new InvalidOperationException("The path of the image that contains \"" + entry.FullName + "\" is unknown. Use the overload that takes an open stream.");
+                return entry.OpenImage();
             }
-            if (!streams.TryGetValue(entry.ImagePath, out FileStream stream))
+            if (!streams.TryGetValue(entry.ImagePath, out Stream stream))
             {
-                stream = StreamUtil.OpenRead(entry.ImagePath);
+                stream = entry.OpenImage();
                 streams[entry.ImagePath] = stream;
             }
             return stream;
@@ -278,7 +279,7 @@ namespace GC
 
         public void Dispose()
         {
-            foreach (FileStream stream in streams.Values)
+            foreach (Stream stream in streams.Values)
             {
                 stream.Dispose();
             }

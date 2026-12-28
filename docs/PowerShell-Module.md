@@ -13,7 +13,7 @@ Import-Module ./GCIE
 | Cmdlet | Description |
 |---|---|
 | `Get-GCImage` | Reads a disc image or TGC file: header and file system. |
-| `Get-GCFile` | Lists the files of an image, including TGC files and their contents. `-Filter` takes a wildcard pattern for the full path. |
+| `Get-GCFile` | Lists the files of an image, including TGC files and their contents, or of a RARC archive. `-Filter` takes a wildcard pattern for the full path. |
 | `Export-GCFile` | Extracts files from `Get-GCFile`, with the folder structure of the image. A TGC file that is passed in is written as a file. |
 | `Export-GCN64Rom` | Extracts the N64 ROMs contained in GameCube releases and names them by game and region, like the default extraction of GCIE. |
 | `Get-N64RomHeader` | Reads the header of an N64 ROM. |
@@ -29,6 +29,7 @@ Extracted ROMs receive the [extension that is common for their byte order](Comma
 Get-GCFile game.iso -Filter '*.thp' | Export-GCFile -Destination videos
 Export-GCN64Rom game.iso -Destination roms | Test-N64Rom
 Get-ChildItem *.iso | Get-GCFile | Where-Object Size -gt 10MB
+Get-GCFile mario.szs | Export-GCFile -Destination mario
 ```
 The folder [examples](../examples) in the archive contains complete scripts: extracting and verifying ROMs (`Export-Roms.ps1`), searching several images (`Find-Files.ps1`), saving the file list as CSV (`Export-FileList.ps1`) and verifying all ROMs in a folder (`Test-RomFolder.ps1`).
 

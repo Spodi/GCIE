@@ -13,7 +13,7 @@ title: Export-GCFile
 
 ## SYNOPSIS
 
-Extracts files from a GameCube disc image.
+Extracts files from a GameCube disc image or a RARC archive.
 
 ## SYNTAX
 
@@ -30,7 +30,7 @@ This cmdlet has no aliases.
 
 ## DESCRIPTION
 
-Writes the files from Get-GCFile below a destination folder. The folder structure of the image is recreated. The contents of a TGC file are written to a folder with the name of the TGC file. A TGC file that is passed in is written as a file.
+Writes the files from Get-GCFile below a destination folder. The folder structure of the image is recreated. The contents of a TGC file are written to a folder with the name of the TGC file. A TGC file that is passed in is written as a file. Files of a RARC archive are extracted in the same way. A file that is compressed individually inside of an archive is written without decompressing it.
 
 N64 ROMs (files with the extension .z64, .v64 or .n64) are saved with the extension that the N64 community uses for their byte order: .z64 for big-endian, .v64 for byte-swapped and .n64 for word-swapped ROMs. The ROMs of the GameCube releases are big-endian but named .n64 in the image, so they are saved as .z64. ROMs with an unknown byte order keep their extension. A renamed file is reported in the verbose output (-Verbose). The program GCIE does the same.
 

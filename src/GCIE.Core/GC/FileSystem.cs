@@ -307,7 +307,16 @@ namespace GC
 
     public class FileEntry : FSEntry
     {
+        // A field without a property, so serializers like ConvertTo-Json don't write the whole archive for every entry
+        private readonly RARC archive;
+
         public FileEntry() { }
+
+        /// <summary>A file in a RARC archive (see RARC.GetFiles).</summary>
+        internal FileEntry(RARC archive)
+        {
+            this.archive = archive;
+        }
 
         public FileEntry(byte[] value)
         {
@@ -334,14 +343,29 @@ namespace GC
 
         public override string FullName => Path + Name;
 
-        /// <summary>Opens the image itself (once) for this file.</summary>
-        public FileInfo WriteFile(string fileOut, bool force = false)
+        /// <summary>Whether the file is in a RARC archive that is already in memory, so no image has to be opened for it.</summary>
+        internal bool IsInArchive => archive != null;
+
+        /// <summary>
+        /// Opens the image that contains the file. For a file in a RARC archive this is the decompressed archive in memory.
+        /// </summary>
+        public Stream OpenImage()
         {
+            if (archive != null)
+            {
+                return new MemoryStream(archive.GetArchiveData(), false);
+            }
             if (!StreamUtil.HasPath(ImagePath))
             {
                 throw new InvalidOperationException("The path of the image that contains \"" + FullName + "\" is unknown. Use the overload that takes an open stream.");
             }
-            using (FileStream stream = StreamUtil.OpenRead(ImagePath))
+            return StreamUtil.OpenRead(ImagePath);
+        }
+
+        /// <summary>Opens the image itself (once) for this file.</summary>
+        public FileInfo WriteFile(string fileOut, bool force = false)
+        {
+            using (Stream stream = OpenImage())
             {
                 return WriteFile(stream, fileOut, force);
             }
@@ -361,6 +385,12 @@ namespace GC
                 && !string.Equals(System.IO.Path.GetFullPath(streamPath), System.IO.Path.GetFullPath(ImagePath), PathComparison.Comparison))
             {
                 throw new ArgumentException("The stream belongs to \"" + streamPath + "\", but \"" + FullName + "\" is stored in \"" + ImagePath + "\".", nameof(stream));
+            }
+
+            // The offset refers to the decompressed archive, so the file on the disk would give wrong data
+            if (streamPath != null && archive != null && archive.IsCompressed)
+            {
+                throw new ArgumentException("\"" + FullName + "\" is in a compressed archive. Use the stream of OpenImage.", nameof(stream));
             }
 
             string fullPath = System.IO.Path.GetFullPath(fileOut);
@@ -386,7 +416,7 @@ namespace GC
                         int n = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
                         if (n <= 0)
                         {
-                            throw new EndOfStreamException("Part of this file is missing from the image.");
+                            throw new EndOfStreamException("Part of this file is missing from the " + (archive != null ? "archive." : "image."));
                         }
                         write.Write(buffer, 0, n);
                         remaining -= n;
