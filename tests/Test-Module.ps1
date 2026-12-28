@@ -201,6 +201,37 @@ try {
         Assert ($caught -is [System.IO.IOException] -or $caught -is [System.IO.InvalidDataException]) "RARC: $($case.Name) is reported ($($caught.Message))"
     }
 
+    # --- Zstandard (only in the library so far) ---
+    # Made with the official library. Together they use every kind of block, literals and tables of the format.
+    $vectors = @(
+        @{ Size = 3813; Hash = 'FDE0BAB5D12A80E5C8B781426889C4E3F86631298711270ABBFFA889A9DCB991'; Data = 'KLUv/QBYRAAACO0BABaonBBaZgB+AQAA' }
+        @{ Size = 54; Hash = '4C01B4B67FA1312AB306E7E82EF86AE9A15BEC214FF85BDD674F14C983AB8B49'; Data = 'KLUv/SQ2rQAAYkMEBuAPAEp4efuNr79q73qDfRQA2jT0rg==' }
+        @{ Size = 2108; Hash = 'FE8BFAF8CCA319DCBB4477E659AD7CB254A93766E62F940067A3DD5128DCE405'; Data = 'KLUv/QAQbQAAGAl+dgNUAQAtmwVMCg==' }
+        @{ Size = 1150; Hash = 'ED314937CA3D7E2FFEB9220FCD3A83BCEF41A4AFA8C8A1CA2FA56653162EBB5A'; Data = 'KLUv/QAAvAcAxAMpdXV1KXV1dSl1dSl1dSl1dXUpdXV1KSl1dXV1dXV1KXUpKXV1dXV1dXV1dXV1dXV1dSl1KXV1dXV1dXVcqDCzDjACYoixvAERQBAGKeioU2Wh1oYW7cObpkvynZdn7M/ek7+e9VtHDOZUhMKIi2QIf0uvS/QGAgs7hvQ5Te45CZ+EqAtBucvISGKCGVmA9jqLDz0uVnJ4wEvUQp4qXrKYI3BnTLhiiSeaXZhBBUfpAxL3B2GEDMRPIVq9sUc+0jHaZPRTdWgPwO+Nken41imWf4cOKcA/8RRcfvK2jPP2PKl6+FlEA9rTlEN4mAtCBwRz4ZPW+TUBAGB1dXV1KSkpKXV1KXUL/J5JdAjMrrko1HgDhhOhWxF9WtZDL3IE' }
+        @{ Size = 8; Hash = '0EE43CBF8616577E6FC56787328338510D8036C8EC7B6A3C71736C15922A6666'; Data = 'KLUv/SAIHQAAQYkA' }
+        @{ Size = 131071; Hash = '667AF27BA601C75C75DFDB1004BB3DA61DCCABBE0CEA4C3CB02427D880F75B63'; Data = 'KLUv/aD//wEATQAACAABAPv/5E4I' }
+        @{ Size = 7255; Hash = '08F7522CAA9ECF91B27E56650B719FE37E5AC6106AA0ADE4AA13CBE76E18D0A8'; Data = 'KLUv/UAQVxtEAAAIAAEA/Md3QrtiAAA=' }
+        @{ Size = 192658; Hash = '434C9B6A2F5F3E177BAC60325C61CCECD3CC0E9A80C61F9EB0BBCA37C58483FE'; Data = 'KLUv/YA4kvACAEwAAAgAAQD8/zkQApOEBwA=' }
+        @{ Size = 1061; Hash = '361314769D7274726EB1307E8C759106E0BB4AB74FD0629994EA2919F1C7077F'; Data = 'KLUv/WAlA8UGALKBAgXgDyYgJYAGaw+AiajAJe0GQMpQ2XkQGMKgs0ljzDZSI7b4I8iV4AL13Swx05iq8L/KmsE7c6INgCL1QbmfXgTxL58F6QA9fLTAk9xOVxPf8r4n0eg2xj2xE2pwZO220SZ0lFRJjoYY1yAN0MEtsz2BFcEsPBbgc3KzYrUS1ZWGbBntYEHxKMvFa+f9jWWw5FinUuB9m3HfnJnhiIjwgqAxeqhLCDeEZXYEcPy9e8BU130HsUgJcg08b3Zg11xGdO/rDGdclfZq11P9qbjWaGvXpL0gBQ==' }
+        @{ Size = 4988; Hash = '11F2E05BDF84A6D3D02AE86F51C4AEFACD93841511612A29E75BA530D02BEF75'; Data = 'KLUv/QAAtAQARlQOBuAPACRnAwsACwALAEGCoSHAm2ZQELACGQRGaBFoYQtiLANggyMtgEyK4ytYAmVnaIdRSCIcgUYDIiCQJprAsAf0fQAYNdYUQyBRJqEUrF2DS+14i+Za9GLQEmBM9fsHeLTdTLNdkRywJzf97DbrhBzQ7Jd6XTiuZi6jw/Q1IZBaXMOlbhAZnzw+WWO5Ysk5NScDxAQAx5AKCQAJAAkAiSKsYdBip+AKZJGGAZglKBUIBkytOLYOG0YLJmlyQRpUE9EMJiAgAiMgiCl6QgjQmZ8WLvC9BroE+JCxcN17Z4ebJvc2+tR0cAcZhAhX3bOwyV0hlwaSNQ9D+FUOczLLxhcquLeeD41QBg/bpT/2OcIP61oSa6NnmlXLJtpnHELl2t56raiLXI6kv26TiQXkBADXkAoJAAkACQCQNGAk2xTFAR9hGWJMDIU7Mx1iFjjKEQUbwRAPBaYKRIgowAIpKCCEGERO0QMRfEOQQwwxa25uO6Mx4wfaKOQHSLDyvgN+usfjQ4NmOp8jV6syRl83efC0JFlVhYn3UmW3Kc/N495g0YmWAChL3dAvTYeOPU0A/1dryoA0fiyCIWJZFHBYkK+zNASbQo4ftoNdYS90BABTTgdJuulI4QkReg5OyEoNcel1MbmIDA0kcQ3w2/IoLCowhhuaLnnhxnWbua82k6LJ8IzkIiiKdjtOV+4zz0VAx+BkQHb1r2DYg9xzny+2h0Jp7JExRvq+Iwcbp7XOkQPsfpawLbYhnYlNyhdsb8yu1kSpv44lCNYLN2U9ZPBoAiB10eIhZLAOuIbf9yhB9QMAc8kEAQNak4/CG2BPBIEkcslwofM3uSg4EfwMEiEBw+bGxgNgmMIVsmw0QO8/wuI21ZpUaAgGZelJkKEbBiQAez2kAHeWRtuHHiSjJMCdoFcHXotTQ2Ecg9mtlJ184AXINMd96GoqqnNcUuB2zb7+sAuaRx8j72aKQEXAQbIj' }
+        @{ Size = 1063; Hash = '78B1F108B523A26E7AB972300F3FF72428871EE5B451C0032B128F18CA65119E'; Data = 'KLUv/QAInQ8ASkF8BxDg6YAHQjnVs5OD6qMpBEoHcQByAHIARPNxluCooGk55EBr/aB5nlq6702sU3gmBqP8jav0in2W9e+y7Rqw4/V9nE1QEgBO2docQT7FudcxqZ29ztTc93lhct/1CpMdTbarIKbslbUgSUf005eC8G6RXg7BS2bsxNoGH9XThhvfcZGV5f6fEgUNN7gF7QMS/QKK8Tk0PyD4B5mi9/fDV3n8aeY4sDSkJV6gKWmbBIDWgvWQQDGLcfMjpcnnFrfnuL71t+3ZoGyiMV45Gpo4w+wwLJ4TH9D2PPCUJdmV6q53Z/s1x+jMW4ST/GDx86t3LOYLQSSfFjmeZVEDXNadDVGJCk78y8ECVk287kVPRvQ8fb+DVDeYS8Oguy8289T906s5HH4UWpr/zpse8WGYjScOoMQq6NlOefikg67EnRuYrc++r+Tb9Dtp6ueiux9SaxIzXiRb4hV2xxNW2PbpK5EexCZfGyrc4sQnKQOtKQcAl3sT8uczs4R7hQnlAu9iTGQiXo8ooFGk0/E73sTI1JivehBDL9iXVdEqy5K8teWZD1+qcEdqYjjUzcN5y/K4HCHrP+WXHTxd2qwSvsu/Y/32f8g980CJmXfk/PcAvqcLFoqYpms0aMkUkL/Od85oBADmpYlEEPewzKslDitIAw==' }
+    )
+    $decoder = New-Object GC.ZstandardDecoder
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    $right = 0
+    $reported = 0
+    foreach ($vector in $vectors) {
+        $data = [System.Convert]::FromBase64String($vector.Data)
+        $target = New-Object byte[] $vector.Size
+        $size = $decoder.Decompress($data, $data.Length, $target, $target.Length)
+        if ($size -eq $vector.Size -and [System.BitConverter]::ToString($sha256.ComputeHash($target)).Replace('-', '') -eq $vector.Hash) { $right++ }
+        # Truncated: 5 bytes less, so more than an optional checksum is missing
+        try { [void]$decoder.Decompress($data, $data.Length - 5, $target, $target.Length) }
+        catch { if ($_.Exception.GetBaseException() -is [System.IO.InvalidDataException]) { $reported++ } }
+    }
+    Assert ($right -eq $vectors.Count) "Zstandard: $right of $($vectors.Count) examples decompressed"
+    Assert ($reported -eq $vectors.Count) "Zstandard: $reported of $($vectors.Count) truncated examples reported"
+
     # --- Json (own reader and writer, no .NET package) ---
     # Only ASCII and \u escapes: a quote, backslash, line break, control character, umlaut, kanji and an emoji (surrogate pair)
     $json = '{"text":"\"\\\/\n\u0001\u00E4\u65E5\uD83D\uDE00","n":[0,-12,9223372036854775807,1.5,-2.5e-3],"b":[true,false,null],"e":[{},[],""]}'
