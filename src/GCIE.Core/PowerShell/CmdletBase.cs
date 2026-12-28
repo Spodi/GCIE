@@ -197,7 +197,7 @@ namespace GCIE.PowerShell
             {
                 throw new InvalidDataException("Could not read the archive \"" + name + "\". " + Errors.GetInnerMessage(e), e);
             }
-            int compressed = archive.Entries.Count(e => !e.IsDirectory && (e.Attributes & GC.RARCAttributes.Compressed) != 0);
+            int compressed = archive.CompressedFileCount;
             if (compressed > 0)
             {
                 log.Info(compressed + (compressed == 1 ? " file in \"" : " files in \"") + name + (compressed == 1 ? "\" is" : "\" are") + " compressed individually. Extracted files stay compressed in this case.");

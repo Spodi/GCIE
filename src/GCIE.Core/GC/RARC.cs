@@ -98,6 +98,9 @@ namespace GC
         /// <summary>All files and folders. A folder always comes before its content.</summary>
         public RARCEntry[] Entries { get; }
 
+        /// <summary>Number of files that are compressed on their own (see RARCEntry.GetData).</summary>
+        public int CompressedFileCount => Entries.Count(e => !e.IsDirectory && (e.Attributes & RARCAttributes.Compressed) != 0);
+
         /// <summary>An archive on the disk.</summary>
         public RARC(string file) : this(ReadFile(file))
         {
@@ -155,8 +158,8 @@ namespace GC
             return TryRead(stream, entry, offset, buffer) && ByteArrays.StartsWith(buffer, 0, Magic);
         }
 
-        /// <summary>Whether a file on the disk is a RARC archive, compressed or not. Borrows the stream.</summary>
-        public static bool IsRARC(FileStream stream)
+        /// <summary>Whether a whole file (not one in an image) is a RARC archive, compressed or not. Borrows the stream.</summary>
+        public static bool IsRARC(Stream stream)
         {
             StreamUtil.AssertReadable(stream);
             return IsRARC(stream, new FileEntry { Size = (uint)Math.Min(stream.Length, uint.MaxValue) });

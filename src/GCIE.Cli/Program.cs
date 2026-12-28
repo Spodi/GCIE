@@ -1,12 +1,9 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
-using System.Threading.Tasks;
 using GC;
 
 namespace GCIE.Cli
@@ -35,9 +32,6 @@ Usage:
   GCIE -UpdateHashes [-Verbose]
 
 Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at least one file was processed.";
-
-        // Without a known first-bytes pattern a file still counts as N64 ROM if it has one of these extensions
-        private static readonly string[] RomExtensions = { ".z64", ".v64", ".n64" };
 
         private static readonly ConsoleLog Log = new ConsoleLog();
 
@@ -355,8 +349,8 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 Log.Error("\"" + Path.GetFileName(fullPath) + "\": " + ImageFile.GetNotSupportedMessage(format));
                 return false;
             }
-            bool romByName = RomExtensions.Any(e => string.Equals(Path.GetExtension(fullPath), e, StringComparison.OrdinalIgnoreCase));
-            if (romOrder != N64.RomByteOrder.Unknown || romByName)
+            // Without known first bytes, a file still counts as a ROM if it has one of the usual extensions
+            if (romOrder != N64.RomByteOrder.Unknown || FileExporter.IsRomFileName(fullPath))
             {
                 if (extract != null || literalExtract != null || listFiles != null)
                 {
@@ -411,7 +405,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
 
             // The decompressed archive takes the place of the image, so all offsets refer to it
             List<FileEntry> list = archive.GetFiles().ToList();
-            int compressed = archive.Entries.Count(e => !e.IsDirectory && (e.Attributes & RARCAttributes.Compressed) != 0);
+            int compressed = archive.CompressedFileCount;
             if (compressed > 0 && listFiles == null)
             {
                 Log.Info(compressed + (compressed == 1 ? " file in this archive is" : " files in this archive are") + " compressed individually. Extracted files stay compressed in this case.");
@@ -691,22 +685,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             {
                 // A matching TGC is extracted as a file. Its contents (at any depth) are not extracted, otherwise the file
                 // and a folder with the same name would be written in the same run.
-                HashSet<FSEntry> tgcFiles = new HashSet<FSEntry>(selected.Where(e => e is TGC));
-                List<FileEntry> inside = selected.Where(e => IsInside(e, tgcFiles)).ToList();
-                selected = selected.Where(e => !IsInside(e, tgcFiles)).ToList();
-                // Tell the user about matching files that are skipped because of this, grouped by the TGC that is extracted
-                // (the outermost one: a matching TGC inside of another matching TGC is skipped, too).
-                foreach (IGrouping<FSEntry, FileEntry> group in inside.GroupBy(e => GetOutermost(e, tgcFiles)))
-                {
-                    int count = group.Count();
-                    Log.Info("\"" + group.Key.FullName + "\" is extracted as a file (-TGCAsFile), so " + count + " matching "
-                        + (count == 1 ? "file inside of it is" : "files inside of it are") + " not extracted. Run without -TGCAsFile to extract "
-                        + (count == 1 ? "it." : "them."));
-                    foreach (FileEntry entry in group)
-                    {
-                        Log.Verbose("Not extracted: \"" + entry.FullName + "\"");
-                    }
-                }
+                selected = RemoveContents(selected, "is extracted as a file (-TGCAsFile), so", "matching", "Run without -TGCAsFile");
             }
             else
             {
@@ -720,11 +699,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             }
             if (selected.Count > 0)
             {
-                StartHashCheckFor(selected.Select(e => e.Name));
-                foreach (FileEntry entry in selected)
-                {
-                    AddExtractedFile(ExportEntry(entry, null, outDir, stream));
-                }
+                ExtractSelected(selected, stream, outDir);
             }
             else
             {
@@ -762,20 +737,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 selected.AddRange(found.Where(seen.Add));
             }
 
-            HashSet<FSEntry> tgcFiles = new HashSet<FSEntry>(selected.Where(e => e is TGC));
-            List<FileEntry> inside = selected.Where(e => IsInside(e, tgcFiles)).ToList();
-            selected = selected.Where(e => !IsInside(e, tgcFiles)).ToList();
-            foreach (IGrouping<FSEntry, FileEntry> group in inside.GroupBy(e => GetOutermost(e, tgcFiles)))
-            {
-                int count = group.Count();
-                Log.Info("\"" + group.Key.FullName + "\" is in the list, so it is extracted as a file, and " + count + " listed "
-                    + (count == 1 ? "file inside of it is" : "files inside of it are") + " not extracted. Remove it from the list to extract "
-                    + (count == 1 ? "it." : "them."));
-                foreach (FileEntry entry in group)
-                {
-                    Log.Verbose("Not extracted: \"" + entry.FullName + "\"");
-                }
-            }
+            selected = RemoveContents(selected, "is in the list, so it is extracted as a file, and", "listed", "Remove it from the list");
 
             if (missing > 0)
             {
@@ -788,11 +750,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 imageError = true;
                 return;
             }
-            StartHashCheckFor(selected.Select(e => e.Name));
-            foreach (FileEntry entry in selected)
-            {
-                AddExtractedFile(ExportEntry(entry, null, outDir, stream));
-            }
+            ExtractSelected(selected, stream, outDir);
         }
 
         /// <summary>
@@ -896,6 +854,29 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             throw new FormatException(where + " has no FullName (or Path and Name).");
         }
 
+        /// <summary>
+        /// Removes the files inside of a TGC that is itself among the selected files, and tells the user about them, grouped by the
+        /// TGC that is extracted (the outermost one: a selected TGC inside of another selected TGC is removed, too).
+        /// The parameters are parts of the message: "x.tgc" [reason] 2 [kind] files inside of it are not extracted. [remedy] to extract them.
+        /// </summary>
+        private static List<FileEntry> RemoveContents(List<FileEntry> selected, string reason, string kind, string remedy)
+        {
+            HashSet<FSEntry> tgcFiles = new HashSet<FSEntry>(selected.Where(e => e is TGC));
+            ILookup<FSEntry, FileEntry> byTGC = selected.ToLookup(e => GetOutermost(e, tgcFiles));
+            foreach (IGrouping<FSEntry, FileEntry> group in byTGC.Where(g => g.Key != null))
+            {
+                int count = group.Count();
+                Log.Info("\"" + group.Key.FullName + "\" " + reason + " " + count + " " + kind + " "
+                    + (count == 1 ? "file inside of it is" : "files inside of it are") + " not extracted. " + remedy + " to extract "
+                    + (count == 1 ? "it." : "them."));
+                foreach (FileEntry entry in group)
+                {
+                    Log.Verbose("Not extracted: \"" + entry.FullName + "\"");
+                }
+            }
+            return byTGC[null].ToList();
+        }
+
         /// <summary>The outermost of the given TGC files that contains the entry (at any depth), or null.</summary>
         private static FSEntry GetOutermost(FSEntry entry, HashSet<FSEntry> tgcFiles)
         {
@@ -910,17 +891,14 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             return outermost;
         }
 
-        /// <summary>Whether the entry is stored inside (at any depth) one of the given TGC files.</summary>
-        private static bool IsInside(FSEntry entry, HashSet<FSEntry> tgcFiles)
+        /// <summary>Extracts the files with the folder structure of the image. The ROMs among them are checked.</summary>
+        private static void ExtractSelected(List<FileEntry> selected, Stream stream, string outDir)
         {
-            for (FSEntry parent = entry.GetParentFile(); parent != null; parent = parent.GetParentFile())
+            StartHashCheckFor(selected.Select(e => e.Name));
+            foreach (FileEntry entry in selected)
             {
-                if (tgcFiles.Contains(parent))
-                {
-                    return true;
-                }
+                AddExtractedFile(ExportEntry(entry, null, outDir, stream));
             }
-            return false;
         }
 
         /// <summary>
@@ -960,113 +938,6 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 GetHashCheck().Add(file.FullName, false);
             }
             hashCheck?.Receive();
-        }
-    }
-
-    internal struct HashCheckSummary
-    {
-        /// <summary>Number of files given as input (not extracted ones) that could be checked.</summary>
-        public int InputsChecked;
-        /// <summary>Number of files whose check reported an error.</summary>
-        public int Errors;
-    }
-
-    /// <summary>
-    /// Checks ROMs in the background: first it updates the lists of supported ROMs, then it checks every ROM as soon as
-    /// it is added, while the extraction goes on. Messages and results are passed on by the main thread (Receive),
-    /// so they don't get mixed into other output.
-    /// </summary>
-    internal sealed class HashCheck
-    {
-        private readonly BlockingCollection<KeyValuePair<string, bool>> input = new BlockingCollection<KeyValuePair<string, bool>>();
-        private readonly QueuedLog queue = new QueuedLog();
-        private readonly ILog log;
-        private readonly bool jsonLines;
-        private readonly Task task;
-        private int queued;
-        private int inputsChecked;
-        private int errors;
-
-        public HashCheck(bool noUpdate, ILog log, bool jsonLines)
-        {
-            this.log = log;
-            this.jsonLines = jsonLines;
-            task = Task.Run(() =>
-            {
-                HashList hashes = new HashList(AppPaths.CacheDirectory, queue);
-                hashes.Load(noUpdate);
-                foreach (KeyValuePair<string, bool> item in input.GetConsumingEnumerable())
-                {
-                    RomCheckResult result = hashes.Check(item.Key, out bool error);
-                    if (error)
-                    {
-                        Interlocked.Increment(ref errors);
-                    }
-                    if (result != null)
-                    {
-                        if (item.Value)
-                        {
-                            Interlocked.Increment(ref inputsChecked);
-                        }
-                        queue.Enqueue(_ => Print(result));
-                    }
-                }
-            });
-        }
-
-        /// <param name="isInput">true: a file given as input; false: a ROM extracted from an image.</param>
-        public void Add(string path, bool isInput)
-        {
-            input.Add(new KeyValuePair<string, bool>(path, isInput));
-            queued++;
-        }
-
-        /// <summary>Passes on the messages and results that arrived so far.</summary>
-        public void Receive()
-        {
-            queue.Drain(log);
-        }
-
-        /// <summary>No more ROMs follow: waits for the remaining ones and passes on everything.</summary>
-        public HashCheckSummary Finish()
-        {
-            input.CompleteAdding();
-            if (queued == 0)
-            {
-                // The check was started before the extraction, but no ROM arrived (e.g. its export failed): nothing to
-                // check, so don't wait for the update. The task runs on a background thread and ends with the program.
-                // If that happens just while the list is replaced, the next run finishes it (TextFile.FinishInterruptedWrite).
-                Receive();
-                return new HashCheckSummary();
-            }
-            try
-            {
-                while (!task.Wait(50))
-                {
-                    Receive();
-                }
-            }
-            catch (AggregateException e)
-            {
-                Receive();
-                log.Error("Could not check the ROMs. " + Errors.GetInnerMessage(e));
-                return new HashCheckSummary { InputsChecked = inputsChecked, Errors = errors + 1 };
-            }
-            Receive();
-            return new HashCheckSummary { InputsChecked = inputsChecked, Errors = errors };
-        }
-
-        private void Print(RomCheckResult result)
-        {
-            if (jsonLines)
-            {
-                Console.Out.WriteLine(Json.Serialize(result.ToJson(), false, true));
-            }
-            else
-            {
-                Console.Out.WriteLine();
-                Console.Out.WriteLine(ConsoleUtil.FormatResult(result));
-            }
         }
     }
 }

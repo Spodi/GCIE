@@ -17,8 +17,8 @@ let steps = 0;      // counts every change of the list, to notice them while an 
 let job = null;     // the ZIP that is being created, or the file that is being decompressed
 
 /**
- * Shows the entries of an image or archive. source has their data (see read in page.js). navigate is called when the user opens a folder. readArchive gets the blob of an archive and
- * returns a promise of { entries, data: blob of the decompressed archive, or null if it was not compressed }.
+ * Shows the entries of an image or archive. source has their data (see read in page.js). navigate is called when the user opens
+ * a folder. readArchive gets the blob of an archive and returns a promise of { entries, data: blob of the decompressed archive, or null if it was not compressed }.
  */
 export function open(source, name, entries, navigate, readArchiveCallback) {
     cancelJob();

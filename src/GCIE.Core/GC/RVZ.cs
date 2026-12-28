@@ -40,19 +40,19 @@ namespace GC
         public RVZStream(Stream file) : base(file)
         {
             // wia_file_head_t
-            byte[] header = ReadPart(0, FileHeaderLength);
+            byte[] header = ReadHeaderPart(0, FileHeaderLength);
             CheckHash(header, FileHeaderLength - 20, header, FileHeaderLength - 20);
             if (BigEndian.ReadUInt32(header, 0x08) > Version)
             {
                 throw new NotSupportedException("This RVZ image was made with a newer version of the format, which is not supported.");
             }
             long discSize = BigEndian.ReadUInt32(header, 0x0C);
-            Length = ReadInt64(header, 0x24);
+            Length = (long)BigEndian.ReadUInt64(header, 0x24);
             Check(discSize >= DiscHeaderLength && discSize <= 0x1000);
             Check(Length > 0 && Length <= MaxImageSize);
 
             // wia_disc_t
-            byte[] disc = ReadPart(FileHeaderLength, (int)discSize);
+            byte[] disc = ReadHeaderPart(FileHeaderLength, (int)discSize);
             CheckHash(disc, disc.Length, header, 0x10);
             if (BigEndian.ReadUInt32(disc, 0x00) == 2 || BigEndian.ReadUInt32(disc, 0x90) != 0)
             {
@@ -74,8 +74,8 @@ namespace GC
             uint rawCount = BigEndian.ReadUInt32(disc, 0xB4);
             uint groupCount = BigEndian.ReadUInt32(disc, 0xC4);
             Check(rawCount <= blocks && groupCount <= blocks + rawCount);
-            byte[] rawData = ReadTable(ReadInt64(disc, 0xB8), BigEndian.ReadUInt32(disc, 0xC0), (int)rawCount * RawDataLength);
-            groups = ReadTable(ReadInt64(disc, 0xC8), BigEndian.ReadUInt32(disc, 0xD0), (int)groupCount * GroupLength);
+            byte[] rawData = ReadTable((long)BigEndian.ReadUInt64(disc, 0xB8), BigEndian.ReadUInt32(disc, 0xC0), (int)rawCount * RawDataLength);
+            groups = ReadTable((long)BigEndian.ReadUInt64(disc, 0xC8), BigEndian.ReadUInt32(disc, 0xD0), (int)groupCount * GroupLength);
 
             groupOfBlock = new int[blocks];
             for (int i = 0; i < groupOfBlock.Length; i++)
@@ -84,8 +84,8 @@ namespace GC
             }
             for (int i = 0; i < rawCount; i++)
             {
-                long start = ReadInt64(rawData, i * RawDataLength);
-                long size = ReadInt64(rawData, i * RawDataLength + 8);
+                long start = (long)BigEndian.ReadUInt64(rawData, i * RawDataLength);
+                long size = (long)BigEndian.ReadUInt64(rawData, i * RawDataLength + 8);
                 uint firstGroup = BigEndian.ReadUInt32(rawData, i * RawDataLength + 16);
                 uint count = BigEndian.ReadUInt32(rawData, i * RawDataLength + 20);
                 Check(start >= 0 && size >= 0 && start <= Length && size <= Length - start);
@@ -213,7 +213,7 @@ namespace GC
                 return new byte[0];
             }
             Check(position >= 0 && storedSize > 0 && storedSize <= 2L * size + 1024);
-            byte[] data = ReadPart(position, (int)storedSize);
+            byte[] data = ReadHeaderPart(position, (int)storedSize);
             if (!isCompressed)
             {
                 Check(data.Length >= size);
@@ -231,7 +231,7 @@ namespace GC
             return table;
         }
 
-        private byte[] ReadPart(long position, int size)
+        private byte[] ReadHeaderPart(long position, int size)
         {
             byte[] data = new byte[size];
             if (position > File.Length || !TryReadFile(position, data, size))
@@ -250,11 +250,6 @@ namespace GC
                     throw new InvalidDataException("The RVZ header is damaged: its checksum is wrong.");
                 }
             }
-        }
-
-        private static long ReadInt64(byte[] data, int offset)
-        {
-            return (long)BigEndian.ReadUInt32(data, offset) << 32 | BigEndian.ReadUInt32(data, offset + 4);
         }
 
         private static void Resize(ref byte[] buffer, int size)

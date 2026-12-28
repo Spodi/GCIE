@@ -27,7 +27,6 @@
     <Compile Include="*.cs" />
   </ItemGroup>
 
-
   <!-- The license of .NET (MIT) requires its text to be passed on together with the runtime, which is part of the page -->
   <Target Name="AddLicenses" AfterTargets="Publish">
     <ItemGroup>

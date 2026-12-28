@@ -69,7 +69,7 @@ namespace GCIE.Web
                     break;
                 case ImageFormat.Unknown when compressed == null:
                     // A single file, so its content can decide and not only the extension
-                    if (!RARC.IsRARC(stream, new FileEntry { Size = (uint)Math.Min(size, uint.MaxValue) }))
+                    if (!RARC.IsRARC(stream))
                     {
                         throw new InvalidDataException("This file is not supported. GCIE reads GameCube images, RARC archives and N64 ROMs.");
                     }
@@ -291,11 +291,11 @@ namespace GCIE.Web
             };
             if ((order == RomByteOrder.BigEndian || order == RomByteOrder.Unknown) && size >= RomHeader.Length)
             {
-                byte[] buffer = new byte[RomHeader.Length];
+                byte[] bytes = new byte[RomHeader.Length];
                 stream.Seek(offset, SeekOrigin.Begin);
-                if (TryRead(() => StreamUtil.ReadBlock(stream, buffer, buffer.Length), 0) == buffer.Length)
+                if (TryRead(() => StreamUtil.ReadBlock(stream, bytes, bytes.Length), 0) == bytes.Length)
                 {
-                    RomHeader header = new RomHeader(buffer);
+                    RomHeader header = new RomHeader(bytes);
                     rom["GameName"] = header.GameName;
                     rom["GameCode"] = header.GameCode.ToString();
                     rom["Region"] = header.GameCode.Region;
