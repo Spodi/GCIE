@@ -1,41 +1,63 @@
-# Creates a draft release for a tag cs-YY.MM.DD (or cs-YY.MM.DD.N for a second release on the same day): builds and
-# tests all archives with the version of the tag (build.yml) and attaches them to the draft. GitHub shows the SHA-256
+# Creates a draft release of main. Started by hand: Actions > Release > Run workflow.
+# The version is the date of the commit (YY.MM.DD), or YY.MM.DD.1, .2, ... for further releases with the same date.
+# Builds and tests all archives with this version (build.yml) and attaches them to the draft. GitHub shows the SHA-256
 # checksum of every attached file itself, so no file with checksums is attached.
-# The draft is published by hand on GitHub. Tags of the PowerShell version (ps-*) don't start this workflow.
+# The draft is published by hand on GitHub, and only then GitHub creates the tag (cs-<version>). So this workflow must not
+# be started by tags: publishing would start it again.
 name: Release
 
 on:
-  push:
-    tags: ['cs-*']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  tag:
+  version:
     runs-on: ubuntu-latest
+    permissions:
+      # Drafts are only listed with write access
+      contents: write
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
+      - uses: actions/checkout@v6
       - id: version
-        name: Version from the tag
+        name: Version from the date of the commit
         shell: pwsh
         env:
-          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if ($env:TAG -notmatch '^cs-(\d{2}\.\d{2}\.\d{2}(\.\d{1,5})?)$') {
-              throw "The tag '$env:TAG' doesn't have the form cs-YY.MM.DD or cs-YY.MM.DD.N."
+          if ($env:GITHUB_REF -ne 'refs/heads/main') { throw "Releases are only created from main, not from $env:GITHUB_REF." }
+          # Committer date: when the commit was applied, not when it was written
+          $date = git log -1 --format=%cd --date=format:%y.%m.%d
+          if ($LASTEXITCODE -ne 0) { throw "git log failed with exit code $LASTEXITCODE." }
+          # Lines "<hash> refs/tags/<name>". Annotated tags have a second line with the hash of the commit: "<name>^{}".
+          $tags = @(git ls-remote --tags origin 'cs-*')
+          if ($LASTEXITCODE -ne 0) { throw "git ls-remote failed with exit code $LASTEXITCODE." }
+          foreach ($line in $tags) {
+              $hash, $ref = $line -split '\s+'
+              if ($hash -eq $env:GITHUB_SHA) { throw "This commit is already released: $($ref -replace '^refs/tags/|\^\{\}$')." }
           }
-          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          $used = @($tags -replace '^\S+\s+refs/tags/|\^\{\}$')
+          $version = $date
+          for ($number = 1; $used -contains "cs-$version"; $number++) { $version = "$date.$number" }
+          # A draft has no tag yet. Two drafts with the same tag name would end up at the same tag.
+          $drafts = @(gh release list --limit 100 --json 'tagName,isDraft' --jq '.[] | select(.isDraft) | .tagName')
+          if ($LASTEXITCODE -ne 0) { throw "gh failed with exit code $LASTEXITCODE." }
+          if ($drafts -contains "cs-$version") { throw "There is already a draft for cs-$version. Publish or delete it first." }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "Version $version" >> $env:GITHUB_STEP_SUMMARY
 
   build:
-    needs: tag
+    needs: version
     uses: ./.github/workflows/build.yml
     with:
-      version: ${{ needs.tag.outputs.version }}
+      version: ${{ needs.version.outputs.version }}
 
   release:
-    needs: [tag, build]
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       # Creating a release needs write access to the repository
@@ -43,7 +65,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: GCIE-${{ needs.tag.outputs.version }}-*
+          pattern: GCIE-${{ needs.version.outputs.version }}-*
           path: dist
           merge-multiple: true
           skip-decompress: true
@@ -52,12 +74,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-          VERSION: ${{ needs.tag.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           $archives = @(Get-ChildItem dist -File | Sort-Object Name)
           if ($archives.Count -ne 7) {
               throw "Expected 7 archives, found $($archives.Count): $($archives.Name -join ', ')"
           }
-          gh release create $env:TAG --draft --verify-tag --title "GCIE $env:VERSION" --generate-notes @($archives.FullName)
+          gh release create "cs-$env:VERSION" --draft --target $env:GITHUB_SHA --title "GCIE $env:VERSION" --generate-notes @($archives.FullName)
           if ($LASTEXITCODE -ne 0) { throw "gh failed with exit code $LASTEXITCODE." }

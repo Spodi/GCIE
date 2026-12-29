@@ -26,4 +26,4 @@ python3 tests/test_webapp.py dist/web/wwwroot
 ## GitHub Actions and releases
 Every change is built by GitHub Actions, and the archives are tested on Windows and Linux. The macOS archive is only tested for releases. The web app is tested in Chromium and Firefox, and published on GitHub Pages if all tests pass on the branch `main`.
 
-Releases are created by pushing a tag of the form `cs-YY.MM.DD`, or `cs-YY.MM.DD.N` for a further release on the same day. The workflow builds and tests all archives with this version and attaches them to a draft release, which is then published manually. Tags of the PowerShell version start with `ps-`.
+Releases are created with the workflow "Release" (Actions > Release > Run workflow, only on `main`). The version is the date of the last commit (`YY.MM.DD`), with a number for further releases with the same date (`YY.MM.DD.1`). The workflow builds and tests all archives with this version and attaches them to a draft release, which is then published manually. Only then GitHub creates the tag (`cs-<version>`). Tags of the PowerShell version start with `ps-`.
