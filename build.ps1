@@ -26,8 +26,8 @@ Only builds the self-contained version for 64-bit Linux.
 
 .EXAMPLE
 ./build.ps1 -Version 26.12.15.1
-Builds everything with another version than the one in src/Directory.Build.props (the release workflow passes the
-version of the tag this way).
+Builds everything with another version than the one in src/Directory.Build.props (GitHub Actions passes the date
+of the commit this way).
 #>
 #Requires -Version 7.0
 [CmdletBinding()]
@@ -42,7 +42,10 @@ param (
     [string] $OutputPath = (Join-Path $PSScriptRoot 'dist'),
     # Version of the programs, the module and the archive names. Default: the version in src/Directory.Build.props.
     # Three or four numbers (YY.MM.DD or YY.MM.DD.N), as .NET and PowerShell need a valid System.Version.
-    [string] $Version
+    [string] $Version,
+    # Short hash of the commit for the archive names (GCIE-<version>-<hash>-...), so builds between releases can be told
+    # apart. Not part of the version, which can only have numbers. .NET adds the full hash to the product version by itself.
+    [string] $CommitHash
 )
 
 $ErrorActionPreference = 'Stop'
@@ -140,6 +143,7 @@ else {
 if ($version -notmatch '^\d{1,5}(\.\d{1,5}){2,3}$' -or ($version.Split('.') | Where-Object { [int]$_ -gt 65534 })) {
     throw "Invalid version '$version': expected three or four numbers, for example 26.12.15 or 26.12.15.1."
 }
+$archiveName = "GCIE-$version$(if ($CommitHash) { "-$CommitHash" })"
 Write-Host "GCIE $version" -ForegroundColor Cyan
 
 if (Test-Path -LiteralPath $OutputPath) {
@@ -151,7 +155,7 @@ $stage = Join-Path $OutputPath 'stage'
 if ('Windows' -in $Variant) {
     $folder = Join-Path $stage 'win'
     Publish-Project $program $folder @('-f', 'net48')
-    Compress-Folder $folder "GCIE-$version-win" 'zip'
+    Compress-Folder $folder "$archiveName-win" 'zip'
 }
 
 if ('SelfContained' -in $Variant) {
@@ -159,7 +163,7 @@ if ('SelfContained' -in $Variant) {
         $folder = Join-Path $stage $rid
         Publish-Project $program $folder @('-f', 'net10.0', '-r', $rid)
         Set-Executable (Join-Path $folder 'GCIE')
-        Compress-Folder $folder "GCIE-$version-$rid" 'tar.xz'
+        Compress-Folder $folder "$archiveName-$rid" 'tar.xz'
     }
 }
 
@@ -182,7 +186,7 @@ if ('Portable' -in $Variant) {
     # LF line endings and no BOM, otherwise sh can't run it
     [System.IO.File]::WriteAllText($path, $script + "`n", [System.Text.UTF8Encoding]::new($false))
     Set-Executable $path
-    Compress-Folder $folder "GCIE-$version-portable-net10" 'tar.xz'
+    Compress-Folder $folder "$archiveName-portable-net10" 'tar.xz'
 }
 
 if ('PowerShell' -in $Variant) {
@@ -214,7 +218,7 @@ if ('PowerShell' -in $Variant) {
     [System.IO.File]::WriteAllText((Join-Path $module 'GCIE.psd1'), $manifest, [System.Text.UTF8Encoding]::new($false))
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'examples') -Destination $folder -Recurse
     Copy-Documents $folder 'docs/PowerShell-Module.md', 'docs/Library.md'
-    Compress-Folder $folder "GCIE-$version-PowerShell" 'zip'
+    Compress-Folder $folder "$archiveName-PowerShell" 'zip'
 }
 
 Remove-Item -LiteralPath $stage -Recurse -Force

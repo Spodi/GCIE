@@ -1,7 +1,7 @@
 # Builds the C# version of GCIE for all platforms (build.ps1) and tests the archives on Windows, Linux and macOS
 # (tests/Test-Build.ps1), on macOS only for releases and when started by hand. Every archive is kept as an artifact of its
-# own, named like the file (GCIE-<version>-<variant>).
-# Also called by release.yml with the version of the tag.
+# own, named like the file: GCIE-<date of the commit>-<short hash of the commit>-<variant>.
+# Also called by release.yml with the version of the release. Then the names don't have a hash.
 name: Build
 
 on:
@@ -23,7 +23,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: 'Version of the build (YY.MM.DD or YY.MM.DD.N). Default: the version in src/Directory.Build.props.'
+        description: 'Version of the build (YY.MM.DD or YY.MM.DD.N). Default: the date of the commit, with its hash in the archive names.'
         type: string
         required: false
         default: ''
@@ -40,7 +40,8 @@ jobs:
     # Linux: here the archives for Linux and macOS get their executable flags (see build.ps1)
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      # Beginning of the archive names
+      name: ${{ steps.version.outputs.name }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v5
@@ -54,13 +55,19 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           $version = $env:INPUT_VERSION
+          $hash = ''
           if (-not $version) {
-              $version = ([xml](Get-Content -Raw src/Directory.Build.props)).Project.PropertyGroup.Version
+              # Committer date: when the commit was applied, not when it was written
+              $version, $hash = (git log -1 '--format=%cd %H' --date=format:%y.%m.%d) -split ' '
+              if ($LASTEXITCODE -ne 0) { throw "git log failed with exit code $LASTEXITCODE." }
+              $hash = $hash.Substring(0, 7)
           }
           if ($version -notmatch '^\d{1,5}(\.\d{1,5}){2,3}$') {
               throw "Invalid version '$version'."
           }
           "version=$version" >> $env:GITHUB_OUTPUT
+          "hash=$hash" >> $env:GITHUB_OUTPUT
+          "name=GCIE-$version$(if ($hash) { "-$hash" })" >> $env:GITHUB_OUTPUT
       # Converts the help of the PowerShell module (docs/GCIE) for Get-Help. A fixed version, so a new release can't change the build unnoticed.
       - name: Install platyPS
         shell: pwsh
@@ -69,43 +76,44 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: ./build.ps1 -Version $env:VERSION
+          HASH: ${{ steps.version.outputs.hash }}
+        run: ./build.ps1 -Version $env:VERSION -CommitHash $env:HASH
       # One artifact per archive, not packed into another zip, named like the file. With archive: false, upload-artifact
       # takes a single file only, so there is one step per archive. All archives are built in one job above, as one job
       # per archive takes twice the runner time (every job sets up .NET and compiles again).
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/GCIE-${{ steps.version.outputs.version }}-win.zip
+          path: dist/${{ steps.version.outputs.name }}-win.zip
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/GCIE-${{ steps.version.outputs.version }}-linux-x64.tar.xz
+          path: dist/${{ steps.version.outputs.name }}-linux-x64.tar.xz
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/GCIE-${{ steps.version.outputs.version }}-linux-arm64.tar.xz
+          path: dist/${{ steps.version.outputs.name }}-linux-arm64.tar.xz
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/GCIE-${{ steps.version.outputs.version }}-osx-x64.tar.xz
+          path: dist/${{ steps.version.outputs.name }}-osx-x64.tar.xz
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/GCIE-${{ steps.version.outputs.version }}-osx-arm64.tar.xz
+          path: dist/${{ steps.version.outputs.name }}-osx-arm64.tar.xz
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/GCIE-${{ steps.version.outputs.version }}-portable-net10.tar.xz
+          path: dist/${{ steps.version.outputs.name }}-portable-net10.tar.xz
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
-          path: dist/GCIE-${{ steps.version.outputs.version }}-PowerShell.zip
+          path: dist/${{ steps.version.outputs.name }}-PowerShell.zip
           archive: false
           if-no-files-found: error
 
@@ -142,7 +150,7 @@ jobs:
       # skip-decompress: download-artifact unpacks every file it takes for a zip, also the zip archives of GCIE themselves
       - uses: actions/download-artifact@v8
         with:
-          name: GCIE-${{ needs.build.outputs.version }}-${{ matrix.archive }}
+          name: ${{ needs.build.outputs.name }}-${{ matrix.archive }}
           path: dist
           skip-decompress: true
       - name: Test ${{ matrix.archive }}
