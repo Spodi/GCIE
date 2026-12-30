@@ -78,7 +78,7 @@ using (var exporter = new FileExporter("output", false, new ConsoleLog()))
     }
 }
 ```
-`Export` returns `null` if a file was skipped, for example because it already exists. The reason is reported to the `ILog` as a warning. Other errors are thrown as exceptions.
+`Export` returns `null` if a file was skipped, for example because it already exists. The reason is reported to the `ILog` as a warning. Names from the image that cannot be used in the output folder are changed; a path passed to `Export` is used as it is, but must not lead out of the output folder. Other errors are thrown as exceptions.
 
 ### Reading the header of an N64 ROM
 ```csharp

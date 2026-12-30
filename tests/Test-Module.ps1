@@ -89,6 +89,20 @@ try {
     Assert (($names -join ',') -eq 'native.z64,swapped.v64,unknown.n64,words.n64') "Export-GCFile: ROM extensions by byte order ($($names -join ', '))"
     Assert (@($written | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] -and $_.Message -like 'Saved *' }).Count -eq 3) 'Export-GCFile: 3 renamed ROMs in the verbose output'
 
+    # Names with "." and "..", in the verbose output like the ROMs.
+    $out4 = Join-Path $WorkFolder 'out4'
+    $written = @(Get-GCFile (Join-Path $ImageFolder 'paths.gcm') -Filter '/a/*' | Export-GCFile -Destination $out4 -Force -PassThru -Verbose 4>&1)
+    $content = @($written | Where-Object { $_ -is [System.IO.FileInfo] } | ForEach-Object { $_.FullName.Substring($out4.Length + 1).Replace('\', '/') + '=' + [System.IO.File]::ReadAllText($_.FullName) })
+    Assert (($content -join ',') -ceq 'a/_/b.bin=dot,a/_/b (2).bin=dots,a/b.bin=normal') "Export-GCFile: names that lead to the same file ($($content -join ', '))"
+    Assert (@($written | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] -and $_.Message -like 'Saved *' }).Count -eq 2) 'Export-GCFile: changed paths in the verbose output'
+
+    # Paths given to the library by a program are not changed, but must not lead out of the output folder either
+    Invoke-Expression 'class TestLog : GCIE.ILog { [void] Info([string] $m) { } [void] Verbose([string] $m) { } [void] Warning([string] $m) { } [void] Error([string] $m) { } }; $log = [TestLog]::new()'
+    $exporter = [GC.FileExporter]::new($out4, $true, $log)
+    $caught = $null
+    try { [void]$exporter.Export(@(Get-GCFile (Join-Path $ImageFolder 'paths.gcm'))[0], '../outside.bin') } catch { $caught = $_.Exception.GetBaseException() } finally { $exporter.Dispose() }
+    Assert ($caught -is [System.IO.InvalidDataException] -and !(Test-Path -LiteralPath (Join-Path $WorkFolder 'outside.bin'))) 'FileExporter: path outside of the output folder rejected'
+
     # Export-GCN64Rom | Test-N64Rom
     $roms = Join-Path $WorkFolder 'roms'
     $results = @(Export-GCN64Rom $image -Destination $roms -WarningAction SilentlyContinue | Test-N64Rom -NoUpdate -WarningAction SilentlyContinue)

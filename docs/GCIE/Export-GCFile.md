@@ -36,6 +36,8 @@ N64 ROMs (files with the extension .z64, .v64 or .n64) are saved with the extens
 
 Existing files are skipped with a warning. To overwrite them, use -Force. Folders are never overwritten, not even with -Force. If a folder has the same name as a file to be written, the file is skipped with a warning. A file with the same name as a folder to be created is replaced with -Force.
 
+Names that cannot be used in the output folder are changed: "." and ".." become "_", and on Windows also characters such as "?" and a dot or space at the end. If two files of an image would then have the same path, the second one receives a number, for example "file (2).bin". Use -Verbose to see the changed names.
+
 ## EXAMPLES
 
 ### Example 1: Extract all videos

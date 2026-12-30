@@ -348,17 +348,24 @@ try {
         $r = Invoke-Program $gcie @('-', '-LiteralExtract', '-', '-NoPause') -InputLines @($image)
         Assert ($r.ExitCode -eq 1 -and ($r.Err -join ' ') -like '*only be given once*') '- for the file and for -LiteralExtract: rejected'
 
-        # Names with ".." must not write outside of the output folder. "../TRAVOUT" next to "travout" is another folder only
-        # where paths are case-sensitive (Linux), on Windows and macOS it is the output folder itself.
+        # Names with ".." must not write outside of the output folder
         $travout = Join-Path $work 'travout'
         $r = Invoke-Program $gcie @((Join-Path $images 'traversal.gcm'), '-Extract', '.', '-NoPause', '-NoUpdate', '-Destination', $travout)
-        $outside = @($r.Err | Where-Object { $_ -like '*points outside of the output folder*' }).Count
-        Assert ($r.ExitCode -eq 2 -and (Test-Path -LiteralPath (Join-Path $travout 'ok.bin')) -and !(Test-Path -LiteralPath (Join-Path $work 'escape.bin'))) '-Extract: "../escape.bin" not written outside of the output folder'
-        if ($IsLinux) {
-            Assert ($outside -eq 2 -and !(Test-Path -LiteralPath (Join-Path $work 'TRAVOUT'))) "-Extract: `"../TRAVOUT/x.bin`" rejected on a case-sensitive system ($outside rejected)"
-        }
-        else {
-            Assert ($outside -eq 1 -and (Test-Path -LiteralPath (Join-Path $travout 'x.bin'))) "-Extract: `"../TRAVOUT/x.bin`" is the output folder itself on a case-insensitive system ($outside rejected)"
+        $written = @('ok.bin', '_/escape.bin', '_/TRAVOUT/x.bin' | Where-Object { Test-Path -LiteralPath (Join-Path $travout $_) -PathType Leaf }).Count
+        Assert ($r.ExitCode -eq 0 -and $written -eq 3 -and !(Test-Path -LiteralPath (Join-Path $work 'escape.bin')) -and
+            @($r.Out | Where-Object { $_ -like '*Saved "/../escape.bin" as "_/escape.bin".' }).Count -eq 1) "-Extract: files in `"..`" stay in the output folder ($written files)"
+
+        # Different files must not replace each other, not even with -Force. The names depend on what the system allows.
+        $expected = @{ 'a/_/b.bin' = 'dot'; 'a/_/b (2).bin' = 'dots'; 'a/b.bin' = 'normal'; 'e.bin' = 'no dot'; 'Same.bin' = 'first' }
+        $expected[$(if ($IsWindows) { 'c_d.bin' } else { 'c:d.bin' })] = 'colon'
+        $expected[$(if ($IsWindows) { 'e.bin_' } else { 'e.bin.' })] = 'dot at the end'
+        $second = if ($IsLinux) { 'same.bin' } else { 'same (2).bin' }
+        $paths = Join-Path $work 'paths'
+        foreach ($run in 1, 2) {
+            $r = Invoke-Program $gcie @((Join-Path $images 'paths.gcm'), '-Extract', '.', '-Force', '-NoPause', '-NoUpdate', '-Destination', $paths)
+            $wrong = @($expected.Keys | Where-Object { [System.IO.File]::ReadAllText("$paths/$_") -cne $expected[$_] })
+            $count = @(Get-ChildItem -LiteralPath $paths -Recurse -File -Force).Count
+            Assert ($r.ExitCode -eq 0 -and $wrong.Count -eq 0 -and $count -eq 8 -and [System.IO.File]::ReadAllText("$paths/$second") -ceq 'second') "-Extract -Force: names that lead to the same file, run $run ($count files, $($wrong.Count) wrong)"
         }
 
         # ROMs get the extension of their byte order, unknown ones keep their name

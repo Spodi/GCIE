@@ -1,5 +1,5 @@
 """Builds small synthetic GameCube test images (GCM with embedded TGCs, a GCM with ROMs in every byte order, a GCM with
-names that point outside of the output folder, a GCM with names that are not possible on Windows, a standalone TGC, and the first image as CISO, GCZ and RVZ) and a RARC archive, plain and compressed with Yaz0 and Yay0.
+names that point outside of the output folder, two GCMs with names that are not possible on Windows or lead to the same file, a standalone TGC, and the first image as CISO, GCZ and RVZ) and a RARC archive, plain and compressed with Yaz0 and Yay0.
 
 Usage: python3 -I mkimg.py <outdir>
 
@@ -338,14 +338,24 @@ rom_tree = [
 ]
 with open(os.path.join(out, 'roms.gcm'), 'wb') as f:
     f.write(gcm(rom_tree, name='ROM TEST'))
-# Names with ".." that point outside of the output folder (the tests extract to a folder named "travout"):
-# "../escape.bin" on every system, "../TRAVOUT/x.bin" only where paths are case-sensitive (Linux)
+# Names with ".." that would lead out of the output folder
 traversal_tree = [
     ('ok.bin', b'ok'),
     ('..', [('escape.bin', b'escape'), ('TRAVOUT', [('x.bin', b'x')])]),
 ]
 with open(os.path.join(out, 'traversal.gcm'), 'wb') as f:
     f.write(gcm(traversal_tree, name='TRAVERSAL TEST'))
+# Different names that lead to the same file: with "." and "..", on Windows also with a dot at the end or another case
+paths_tree = [
+    ('a', [('.', [('b.bin', b'dot')]), ('..', [('b.bin', b'dots')]), ('b.bin', b'normal')]),
+    ('c:d.bin', b'colon'),
+    ('e.bin.', b'dot at the end'),
+    ('e.bin', b'no dot'),
+    ('Same.bin', b'first'),
+    ('same.bin', b'second'),
+]
+with open(os.path.join(out, 'paths.gcm'), 'wb') as f:
+    f.write(gcm(paths_tree, name='PATHS TEST'))
 # Only used by test_webapp.py: names that differ only in case or are not allowed on Windows, an empty folder
 names_tree = [
     ('empty', []),

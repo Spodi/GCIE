@@ -47,6 +47,8 @@ Parameter names are case-insensitive and may be abbreviated as long as they rema
 ## Output folder and existing files
 Output is written to the current folder, or to the folder specified with `-Destination`. Existing files are skipped with a warning. To overwrite them, specify `-Force`. Folders are never overwritten, not even with `-Force`. If a folder has the same name as an output file, the file is skipped with a warning. A file with the same name as an output folder is replaced with `-Force`. This is the case, for example, when a TGC file that was extracted with `-TGCAsFile` is extracted again without it.
 
+Names that cannot be used in the output folder are changed: `.` and `..` become `_`, and on Windows (or on a drive with FAT, exFAT or NTFS) also characters such as `?` and a dot or space at the end. If two files of an image would then have the same path, the second one receives a number, for example `file (2).bin`. Each changed name is reported.
+
 ## ROM file extensions
 The N64 community uses the file extension to indicate the byte order of a ROM: `.z64` for big-endian, `.v64` for byte-swapped and `.n64` for word-swapped ROMs. The ROMs on the GameCube discs are big-endian but are named `.n64` there. GCIE therefore saves every extracted ROM with the extension that matches its byte order. ROMs with an unknown byte order keep their extension. Each renamed file is reported with a short note.
 

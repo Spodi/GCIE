@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
@@ -202,6 +203,70 @@ namespace GCIE
 
         /// <summary>For dictionaries and sets of paths.</summary>
         public static StringComparer Comparer => IgnoreCase ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    }
+
+    /// <summary>
+    /// Which file names are possible in a folder. Windows has the strictest rules, no matter which file system is used. On
+    /// other systems, almost every name is possible, except on file systems that are made for Windows.
+    /// </summary>
+    public static class FileNames
+    {
+        // As reported by .NET on Linux and macOS (msdos is every FAT there). fuseblk is NTFS or exFAT on Linux.
+        private static readonly HashSet<string> WindowsFileSystems = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "msdos", "fat", "vfat", "exfat", "ntfs", "ntfs3", "ntfs-3g", "fuseblk",
+        };
+
+        /// <summary>Whether the names in this folder have to follow the rules of Windows. The folder does not have to exist yet.</summary>
+        public static bool HasWindowsRules(string folder)
+        {
+            if (System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows))
+            {
+                return true;
+            }
+            try
+            {
+                string existing = Path.GetFullPath(folder);
+                while (existing != null && !Directory.Exists(existing))
+                {
+                    existing = Path.GetDirectoryName(existing);
+                }
+                return existing != null && WindowsFileSystems.Contains(new DriveInfo(existing).DriveFormat);
+            }
+            catch (Exception)
+            {
+                // Unknown. At worst, single files can't be written.
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Makes a name from an image safe as a single part of a path: "." and ".." would lead to another folder. With the
+        /// rules of Windows, also replaces the characters that are not allowed there, and a dot or space at the end, which
+        /// Windows would silently remove.
+        /// </summary>
+        public static string GetSafeName(string name, bool windowsRules)
+        {
+            if (name.Length == 0 || name == "." || name == "..")
+            {
+                return "_";
+            }
+            if (!windowsRules)
+            {
+                return name;
+            }
+            char[] chars = name.ToCharArray();
+            for (int i = 0; i < chars.Length; i++)
+            {
+                if (chars[i] < ' ' || "<>:\"/\\|?*".IndexOf(chars[i]) >= 0)
+                {
+                    chars[i] = '_';
+                }
+            }
+            string safe = new string(chars);
+            string trimmed = safe.TrimEnd('.', ' ');
+            return trimmed.Length == safe.Length ? safe : trimmed + "_";
+        }
     }
 
     /// <summary>Folders used by GCIE.</summary>
