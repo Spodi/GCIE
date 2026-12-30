@@ -22,7 +22,7 @@ import time
 import urllib.request
 import zipfile
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError, sync_playwright
 
 TIMEOUT = 60000
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -422,6 +422,23 @@ def test(browser, url, images, work):
     context.close()
 
 
+def test_start_failure(browser, url):
+    """A message instead of a loading bar that never ends. The file itself doesn't matter, any missing one can cause it."""
+    for pattern, reason in (('**/worker.js', ''), ('**/dotnet.native.*.wasm', '404'), ('**/System.Private.CoreLib.*.wasm', '404')):
+        context = browser.new_context()
+        context.route(pattern, lambda route: route.fulfill(status=404, body='Not found'))
+        page = context.new_page()
+        page.goto(url)
+        try:
+            page.wait_for_selector('#status.error', timeout=TIMEOUT)
+        except TimeoutError:
+            pass
+        text = page.text_content('#status')
+        check(text.startswith('Could not start GCIE. Reload the page') and reason in text and not page.is_visible('#loading'),
+              f'Start: message if {pattern[3:]} is missing', text)
+        context.close()
+
+
 def test_slow_start(browser, url, wwwroot):
     """One of the big files of .NET is held back: the progress has to be visible, and a file can already be chosen meanwhile."""
     size = sum(f.stat().st_size for f in (wwwroot / '_framework').glob('*.wasm'))
@@ -476,6 +493,7 @@ def main():
                 work = pathlib.Path(temp, name)
                 work.mkdir()
                 test(browser, url, images, work)
+                test_start_failure(browser, url)
                 test_slow_start(browser, url, wwwroot)
                 browser.close()
     finally:

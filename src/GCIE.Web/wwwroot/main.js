@@ -17,7 +17,9 @@ worker.onmessage = e => {
     pending.delete(e.data.id);
     if (e.data.error !== undefined) call.reject(Object.assign(new Error(e.data.error), { isDamaged: e.data.isDamaged })); else call.resolve(e.data.result);
 };
-worker.onerror = e => markFailed(new Error('Could not start GCIE.' + (e.message ? ' ' + e.message : '')));
+// The browser gives no reason if the script of the worker itself could not be loaded
+worker.onerror = e => markFailed(new Error('Could not start GCIE. Reload the page, and check your connection and ad blocker. If this doesn\'t help, update your browser.'
+    + (e.message ? ` (${e.message.replace(/^Uncaught /, '')})` : '')));
 async function call(command, args) {
     await ready;
     return new Promise((resolve, reject) => {

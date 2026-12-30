@@ -14,7 +14,9 @@ let loaded = 0;
 /** Downloads a part of .NET and reports the progress. The name of every file contains its hash, so it is never outdated. */
 async function download(uri) {
     const response = await fetch(uri);
-    if (!response.ok || !response.body) return response;
+    // .NET waits forever for some of the files if it gets an error page, but reports an exception
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`.trim());
+    if (!response.body) return response;
     const counter = new TransformStream({
         transform(chunk, controller) {
             loaded += chunk.byteLength;
