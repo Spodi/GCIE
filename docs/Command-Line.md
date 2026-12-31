@@ -5,7 +5,7 @@ If the program folder is in the `PATH`, GCIE can be called by name from any fold
 
 ```
 GCIE [-FileIn] <file> [<file> ...] [-NoPause] [-NoUpdate] [-JsonLines] [-Force] [-Destination <folder>] [-Verbose]
-GCIE [-FileIn] <file> -ListFiles <Text|Json|JsonLines> [-Force] [-Destination <folder>]
+GCIE [-FileIn] <file> -ListFiles <Text|Json|JsonLines> [-Force] [-Destination <folder>] [-Verbose]
 GCIE [-FileIn] <file> -Extract <regex> [-NoPause] [-NoUpdate] [-JsonLines] [-TGCAsFile] [-Force] [-Destination <folder>] [-Verbose]
 GCIE [-FileIn] <file> -LiteralExtract <path> [<path> ...] [-NoPause] [-NoUpdate] [-JsonLines] [-Force] [-Destination <folder>] [-Verbose]
 GCIE -UpdateHashes [-Verbose]
@@ -13,7 +13,7 @@ GCIE -UpdateHashes [-Verbose]
 
 ## Supported files
 GCIE detects the type of each file from its content, the file extension is not relevant:
-- **GameCube disc image or TGC file:** Without `-ListFiles`, `-Extract` or `-LiteralExtract`, the supported ROMs are extracted, named by game and region (for example `TLoZ-OoT-GC-EU.z64`) and verified. Compressed images are decompressed while they are read, without a temporary file. The reported offsets refer to the uncompressed image. RVZ images have to use Zstandard (the default of Dolphin) or no compression. RVZ images with bzip2 or LZMA and WIA images are not supported.
+- **GameCube disc image or TGC file:** Without `-ListFiles`, `-Extract` or `-LiteralExtract`, the supported ROMs are extracted, named by game and region (for example `TLoZ-OoT-GC-EU.z64`) and verified. Compressed images are decompressed while they are read, without a temporary file. The reported offsets refer to the uncompressed image. The supported image formats are listed in the [README](../README.md).
 - **RARC archive (usually `.arc`, `.szs` or `.szp`):** The files are listed or extracted with `-ListFiles`, `-Extract` or `-LiteralExtract`, in the same way as those of an image. Archives compressed with Yaz0 or Yay0 are supported. The reported offsets refer to the decompressed archive. Archives inside of an image are treated as normal files, so they have to be extracted first. A file that is compressed individually inside of an archive is extracted without decompressing it.
 - **N64 ROM:** The ROM is verified. The SHA-1 hash, the N64 header and one `Match` line per list that contains the ROM (port, version of the list and ROM name) are displayed. ROMs are recognized by their first bytes, or by the extensions `.z64`, `.v64` and `.n64`. The N64 header is only displayed for ROMs in big-endian byte order (z64).
 - **Any other file:** An error is reported for this file, and GCIE continues with the remaining files.
@@ -30,7 +30,7 @@ Parameter names are case-insensitive and may be abbreviated as long as they rema
 | `-TGCAsFile` | Extracts matching TGC files as files instead of skipping them. Their contents are not extracted. Without this switch, a matching TGC file is skipped and only its contents are matched. TGC files are always read, including nested ones. Only available with `-Extract`. |
 | `-Force` | Overwrites existing files. Folders are never overwritten (see [Output folder and existing files](#output-folder-and-existing-files)). |
 | `-Destination <folder>` | Output folder for extracted files and file lists. Default: the current folder. The folder is created if it does not exist. |
-| `-NoPause` | Exits without waiting for a key press. Intended for automation. |
+| `-NoPause` | Exits without waiting for the Enter key. Intended for automation. |
 | `-NoUpdate` | Uses only the cached lists of supported ROMs, regardless of their age, and does not contact GitHub. Without cached lists, ROMs are still extracted and hashed, but not assigned to a port. |
 | `-UpdateHashes` | Only updates the cached lists of supported ROMs, without processing any files. |
 | `-JsonLines` | Writes the verification results as JSON Lines to standard output. |
@@ -85,7 +85,7 @@ Standard input is read as UTF-8 if it is valid UTF-8, otherwise in the encoding 
 - The output of `-ListFiles JsonLines`, one JSON object per line.
 - A file list saved with `-ListFiles Json` (`FileList.json`), also one that was shortened by hand.
 
-From JSON, the property `FullName` is used. This makes it possible to select files from a list and extract exactly these:
+From JSON, the property `FullName` is used, or `Path` and `Name` if it is missing, as in `FileList.json`. This makes it possible to select files from a list and extract exactly these:
 ```
 ./GCIE game.iso -ListFiles JsonLines | grep thp | ./GCIE game.iso -LiteralExtract -       # Linux, macOS
 GCIE game.iso -LiteralExtract - < FileList.json                                           # Windows Command Prompt

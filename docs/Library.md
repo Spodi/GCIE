@@ -30,7 +30,7 @@ The library also contains the cmdlets of the PowerShell module. They reference `
 ## Namespaces
 | Namespace | Content |
 |---|---|
-| `GC` | GameCube images: `Disc`, `TGC`, `DiscHeader`, `TGCHeader`, the file system entries (`FSEntry`, `FileEntry`, `DirectoryEntry`), `ImageFile`, `KnownRoms` and `FileExporter`, RARC archives (`RARC`, `RARCEntry`) and their compression (`Yaz0`, `Yay0`), and `ZstandardDecoder` for Zstandard data |
+| `GC` | GameCube images: `Disc`, `TGC`, `DiscHeader`, `TGCHeader`, the file system entries (`FSEntry`, `FileEntry`, `DirectoryEntry`), `ImageFile`, `ImageContent`, `KnownRoms` and `FileExporter`, RARC archives (`RARC`, `RARCEntry`) and their compression (`Yaz0`, `Yay0`), and `ZstandardDecoder` for Zstandard data |
 | `N64` | N64 ROMs: `RomHeader` and `RomByteOrder` |
 | `GCIE` | Verification of N64 ROMs (`HashList`, `SupportedRoms`, `RomCheckResult`), the interface `ILog` and helper classes such as `AppPaths` |
 
@@ -40,18 +40,13 @@ The library also contains the cmdlets of the PowerShell module. They reference `
 ```csharp
 using System;
 using System.IO;
-using System.Linq;
 using GC;
 
 using (Stream image = ImageFile.OpenRead("game.iso"))
 {
-    if (ImageFile.GetFormat(image) != ImageFormat.GCM)
-    {
-        return;
-    }
-    var disc = new Disc(image);
-    Console.WriteLine(disc.Header.GameName);
-    foreach (FileEntry file in disc.GetAllEntries().OfType<FileEntry>())
+    ImageContent content = ImageContent.Read(image);
+    Console.WriteLine(content.Disc?.Header.GameName ?? "TGC file");
+    foreach (FileEntry file in content.GetAllFiles())
     {
         Console.WriteLine($"{file.FullName} ({file.Size} bytes)");
     }
@@ -59,11 +54,15 @@ using (Stream image = ImageFile.OpenRead("game.iso"))
 ```
 `ImageFile.OpenRead` decompresses CISO, GCZ and RVZ images while they are read. The classes that take a path (for example `new Disc("game.iso")`) do the same. All offsets refer to the uncompressed image.
 
-`GetAllEntries()` returns all entries, including folders, TGC files and the contents of TGC files. A standalone TGC file is read with `new TGC("file.tgc")` in the same way. If the contents of a TGC file could not be read, its property `LoadError` contains the reason, and the file is still listed.
+`ImageContent.Read` reads disc images and standalone TGC files and throws an exception for anything else. If the kind of the image is known, `new Disc("game.iso")` and `new TGC("file.tgc")` can be used directly. Their method `GetAllEntries()` also returns the folders. In both cases, TGC files in the image and their contents are included. If the contents of a TGC file could not be read, its property `LoadError` contains the reason, and the file is still listed.
 
 ### Extracting files
 `FileEntry.WriteFile` writes a single file. `FileExporter` additionally recreates the folder structure of the image, gives N64 ROMs the extension of their byte order and handles existing files in the same way as GCIE:
 ```csharp
+using System.IO;
+using System.Linq;
+using GC;
+
 var disc = new Disc("game.iso");
 using (var exporter = new FileExporter("output", false, new ConsoleLog()))
 {
@@ -119,10 +118,10 @@ class ConsoleLog : ILog
 ```
 
 ## Notes
-- **Shift-JIS:** Names in GameCube images and N64 headers are encoded in Shift-JIS (code page 932). On .NET Framework, this encoding is always available. On .NET Core and .NET 5 or later, the library registers `CodePagesEncodingProvider` automatically. Trimmed applications should register it themselves at startup, as the trimmer may remove it otherwise:
+- **Encodings:** Names in GameCube images and N64 headers are encoded in Shift-JIS (code page 932), except the game name of discs that are not Japanese (Windows-1252). On .NET Framework, both encodings are always available. On .NET Core and .NET 5 or later, the library registers `CodePagesEncodingProvider` automatically. Trimmed applications should register it themselves at startup, as the trimmer may remove it otherwise:
   ```csharp
   System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
   ```
-- **Streams:** Constructors and methods that accept a `Stream` do not close it. Overloads that accept a path open the file and close it again.
+- **Streams:** Constructors and methods that accept a `Stream` do not close it. Overloads that accept a path open the file and close it again. For a compressed image, `ImageFile.OpenRead` and `ImageFile.Decompress` return a new stream, which also closes the file when it is closed.
 - **Threads:** The classes are not thread-safe. Use separate instances for each thread.
 - **Messages:** Messages of the library are written for the program GCIE and may refer to its parameters (for example `-Force` or `-NoUpdate`).
