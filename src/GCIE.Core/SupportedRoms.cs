@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace GCIE
@@ -166,28 +165,11 @@ namespace GCIE
                 .ToList();
         }
 
-        /// <summary>Accepts ISO 8601 and the "\/Date(ms)\/" form that Windows PowerShell 5.1 writes.</summary>
+        /// <summary>A date as Serialize writes it (ISO 8601), or null if it is missing or can't be read.</summary>
         internal static DateTimeOffset? ParseDate(object value)
         {
-            if (value is JsonObject obj)
-            {
-                // Windows PowerShell 5.1 writes a DateTimeOffset as an object with all its properties
-                value = obj["UtcDateTime"] ?? obj["DateTime"];
-            }
-            if (!(value is string text))
-            {
-                return null;
-            }
-            Match m = Regex.Match(text, @"^/Date\((-?\d+)([+-]\d{4})?\)/$");
-            if (m.Success)
-            {
-                return DateTimeOffset.FromUnixTimeMilliseconds(long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
-            }
-            if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out DateTimeOffset result))
-            {
-                return result;
-            }
-            return null;
+            return DateTimeOffset.TryParse(value as string, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out DateTimeOffset result)
+                ? result : (DateTimeOffset?)null;
         }
     }
 }
