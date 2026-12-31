@@ -51,46 +51,38 @@ namespace GCIE.Web
                 return Json.Serialize(result, false);
             }
 
-            FSEntry[] tree;
             stream = ImageFile.Decompress(stream);
-            BlockStream compressed = stream as BlockStream;
-            switch (ImageFile.GetFormat(stream))
+            if (!(stream is BlockStream) && ImageFile.GetFormat(stream) == ImageFormat.Unknown)
             {
-                case ImageFormat.GCM:
-                    Disc disc = new Disc(stream);
-                    tree = disc.Entries;
-                    result["Kind"] = "GameCube disc image";
-                    result["GameName"] = disc.Header.GameName;
-                    result["GameCode"] = disc.Header.GameCode.ToString();
-                    result["Region"] = disc.Header.GameCode.Region;
-                    break;
-                case ImageFormat.TGC:
-                    tree = new TGC(stream).Entries;
-                    result["Kind"] = "TGC image";
-                    break;
-                case ImageFormat.Unknown when compressed == null:
-                    // A single file, so its content can decide and not only the extension
-                    if (!RARC.IsRARC(stream))
-                    {
-                        throw new InvalidDataException("This file is not supported. GCIE reads GameCube images, RARC archives and N64 ROMs.");
-                    }
-                    RARC archive = ReadArchive(stream);
-                    result["Kind"] = "RARC archive";
-                    result["Files"] = archive.Entries.Count(e => !e.IsDirectory);
-                    result["Roms"] = new List<object>();
-                    result["Entries"] = DescribeArchive(archive);
-                    return Json.Serialize(result, false);
-                default:
-                    throw new InvalidDataException("This image does not contain a GameCube disc.");
+                // A single file, so its content can decide and not only the extension
+                if (!RARC.IsRARC(stream))
+                {
+                    throw new InvalidDataException("This file is not supported. GCIE reads GameCube images, RARC archives and N64 ROMs.");
+                }
+                RARC archive = ReadArchive(stream);
+                result["Kind"] = "RARC archive";
+                result["Files"] = archive.Entries.Count(e => !e.IsDirectory);
+                result["Roms"] = new List<object>();
+                result["Entries"] = DescribeArchive(archive);
+                return Json.Serialize(result, false);
             }
-            if (compressed != null)
+
+            ImageContent content = ImageContent.Read(stream);
+            result["Kind"] = content.Disc != null ? "GameCube disc image" : "TGC image";
+            if (content.Disc != null)
+            {
+                result["GameName"] = content.Disc.Header.GameName;
+                result["GameCode"] = content.Disc.Header.GameCode.ToString();
+                result["Region"] = content.Disc.Header.GameCode.Region;
+            }
+            if (content.Compression != null)
             {
                 image = stream;
-                result["Kind"] += " (" + compressed.Format + ")";
+                result["Kind"] += " (" + content.Compression + ")";
                 result["ImageSize"] = stream.Length;
             }
 
-            FileEntry[] files = FSEntry.Flatten(tree).OfType<FileEntry>().ToArray();
+            FileEntry[] files = content.GetAllFiles();
             result["Files"] = files.Length;
             List<object> roms = new List<object>();
             foreach (FileEntry file in files)
@@ -104,7 +96,7 @@ namespace GCIE.Web
             }
             result["Roms"] = roms;
             List<object> entries = new List<object>();
-            AddEntries(entries, tree, -1, stream);
+            AddEntries(entries, content.Entries, -1, stream);
             result["Entries"] = entries;
             return Json.Serialize(result, false);
         }
@@ -197,13 +189,7 @@ namespace GCIE.Web
         /// <summary>Reads a file that is a RARC archive and passes its data to the page if it was compressed.</summary>
         private static RARC ReadArchive(Stream stream)
         {
-            byte[] data = new byte[stream.Length];
-            stream.Seek(0, SeekOrigin.Begin);
-            if (StreamUtil.ReadBlock(stream, data, data.Length) != data.Length)
-            {
-                throw new EndOfStreamException("Part of the file could not be read.");
-            }
-            RARC archive = new RARC(data);
+            RARC archive = new RARC(stream);
             if (archive.IsCompressed)
             {
                 SetData(archive.GetArchiveData());

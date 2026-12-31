@@ -6,7 +6,10 @@ import { read } from './page.js';
 const maxSize = 0xFFFFFFFF;  // more needs the ZIP64 format
 const maxCount = 0xFFFF;
 
-/** Makes a name from the image safe as part of a path. It must not lead out of the folder the ZIP is extracted to. */
+/**
+ * Makes a name from the image safe as part of a path. It must not lead out of the folder the ZIP is extracted to. The same rules
+ * as FileNames.GetSafeName in GCIE.Core for Windows, as nobody knows where the ZIP will be extracted.
+ */
 export function safeName(name) {
     // Not allowed on Windows, which also ignores dots and spaces at the end ("." and ".." become "_")
     return name.replace(/[\x00-\x1f<>:"/\\|?*]/g, '_').replace(/[. ]+$/, '_') || '_';

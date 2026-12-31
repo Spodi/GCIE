@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using GCIE;
 
 namespace GC
@@ -26,19 +27,8 @@ namespace GC
         /// <summary>Borrows the stream: reads from the start and restores the position afterwards.</summary>
         public static ImageFormat GetFormat(Stream stream)
         {
-            StreamUtil.AssertReadable(stream);
             byte[] buffer = new byte[0x20];
-            long position = stream.Position;
-            int read;
-            try
-            {
-                stream.Seek(0, SeekOrigin.Begin);
-                read = StreamUtil.ReadBlock(stream, buffer, buffer.Length);
-            }
-            finally
-            {
-                stream.Seek(position, SeekOrigin.Begin);
-            }
+            int read = StreamUtil.ReadAt(stream, 0, buffer);
             if (read < 4)
             {
                 return ImageFormat.Unknown;
@@ -105,6 +95,60 @@ namespace GC
         public static string GetNotSupportedMessage(ImageFormat format)
         {
             return format + " images are not supported. Use Dolphin to convert the image to ISO, or to extract the TGC file you need.";
+        }
+    }
+
+    /// <summary>
+    /// What is in a GameCube image, no matter if it is a disc or a TGC file, or if it is compressed. TGC files in it are always
+    /// read, also nested ones. For everybody who doesn't know the kind of the image beforehand.
+    /// </summary>
+    public sealed class ImageContent
+    {
+        /// <summary>The disc, or null if the image is a TGC file.</summary>
+        public Disc Disc { get; private set; }
+
+        /// <summary>The TGC file, or null if the image is a disc.</summary>
+        public TGC TGC { get; private set; }
+
+        /// <summary>Format of the content: GCM for a disc, or TGC.</summary>
+        public ImageFormat Format => Disc != null ? ImageFormat.GCM : ImageFormat.TGC;
+
+        /// <summary>The format the image is compressed with, or null.</summary>
+        public ImageFormat? Compression { get; private set; }
+
+        /// <summary>The entries of the top file system. Those of a TGC in it are only in the TGC.</summary>
+        public FSEntry[] Entries => Disc != null ? Disc.Entries : TGC.Entries;
+
+        private ImageContent() { }
+
+        /// <summary>Borrows the stream, which has to be from ImageFile.OpenRead or ImageFile.Decompress.</summary>
+        public static ImageContent Read(Stream stream)
+        {
+            ImageContent content = new ImageContent { Compression = (stream as BlockStream)?.Format };
+            switch (ImageFile.GetFormat(stream))
+            {
+                case ImageFormat.GCM: content.Disc = new Disc(stream); break;
+                case ImageFormat.TGC: content.TGC = new TGC(stream); break;
+                default: throw new InvalidDataException("This image does not contain a GameCube disc.");
+            }
+            return content;
+        }
+
+        /// <summary>All files, including TGC files and their content.</summary>
+        public FileEntry[] GetAllFiles()
+        {
+            return FSEntry.Flatten(Entries).OfType<FileEntry>().ToArray();
+        }
+
+        /// <summary>
+        /// Warns about every .tgc that could not be read. Otherwise its content (e.g. the ROMs) would be missing without any hint.
+        /// </summary>
+        public void ReportUnreadableTGCs(ILog log)
+        {
+            foreach (FileEntry entry in GetAllFiles().Where(e => e.LoadError != null))
+            {
+                log.Warning("Could not read \"" + entry.FullName + "\" as TGC. " + entry.LoadError + " It is treated as a normal file.");
+            }
         }
     }
 }

@@ -79,9 +79,9 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                         Log.Error("No files given: the standard input contains no paths.");
                         return 1;
                     }
-                    if ((extract != null || literalExtract != null || listFiles != null) && files.Count > 1)
+                    if (HasFileMode && files.Count > 1)
                     {
-                        Log.Error("-Extract, -LiteralExtract and -ListFiles only accept a single file.");
+                        Log.Error(SingleFileMessage);
                         return 1;
                     }
                 }
@@ -128,6 +128,11 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
 
         // A file argument that stands for the paths from stdin (a file named "-" can be given as "./-")
         private const string StdinName = "-";
+
+        /// <summary>Whether a parameter says what to do with the files in an image or archive. Otherwise the ROMs are extracted.</summary>
+        private static bool HasFileMode => extract != null || literalExtract != null || listFiles != null;
+
+        private const string SingleFileMessage = "-Extract, -LiteralExtract and -ListFiles only accept a single file.";
 
         private static bool ParseArguments(string[] args)
         {
@@ -193,9 +198,9 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 {
                     throw new ArgumentException("-TGCAsFile can only be used with -Extract.");
                 }
-                if ((extract != null || literalExtract != null || listFiles != null) && files.Count > 1)
+                if (HasFileMode && files.Count > 1)
                 {
-                    throw new ArgumentException("-Extract, -LiteralExtract and -ListFiles only accept a single file.");
+                    throw new ArgumentException(SingleFileMessage);
                 }
                 if (files.Count(f => f == StdinName) + (literalExtract?.Count(f => f == StdinName) ?? 0) > 1)
                 {
@@ -335,7 +340,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             }
             if (isArchive)
             {
-                if (extract == null && literalExtract == null && listFiles == null)
+                if (!HasFileMode)
                 {
                     // Archives don't contain the supported ROMs, so there is nothing to do without being told what
                     Log.Error("\"" + Path.GetFileName(fullPath) + "\" is a RARC archive. Use -ListFiles to list its files, or -Extract to extract them (-Extract . extracts all).");
@@ -352,7 +357,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             // Without known first bytes, a file still counts as a ROM if it has one of the usual extensions
             if (N64.RomHeader.IsRom(romOrder, fullPath))
             {
-                if (extract != null || literalExtract != null || listFiles != null)
+                if (HasFileMode)
                 {
                     Log.Error("\"" + Path.GetFileName(fullPath) + "\" is an N64 ROM, not a GameCube image. -Extract, -LiteralExtract and -ListFiles only work with images and RARC archives.");
                     return false;
@@ -405,10 +410,10 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
 
             // The decompressed archive takes the place of the image, so all offsets refer to it
             List<FileEntry> list = archive.GetFiles().ToList();
-            int compressed = archive.CompressedFileCount;
-            if (compressed > 0 && listFiles == null)
+            string hint = archive.GetCompressedFilesMessage();
+            if (hint != null && listFiles == null)
             {
-                Log.Info(compressed + (compressed == 1 ? " file in this archive is" : " files in this archive are") + " compressed individually. Extracted files stay compressed in this case.");
+                Log.Info(hint);
             }
             using (MemoryStream stream = new MemoryStream(archive.GetArchiveData(), false))
             {
@@ -438,27 +443,13 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             Stream stream = null;
             try
             {
-                FSEntry[] allEntries;
-                string gcHeader;
-                ImageFormat format;
+                ImageContent content;
                 try
                 {
                     stream = ImageFile.OpenRead(fileIn);
-                    format = ImageFile.GetFormat(stream); // for a compressed image the format of its content
-                    // TGC files are always read (readTGC: true), also nested ones: each one is an entry of its own and a folder
-                    // with contents. -TGCAsFile only decides what -Extract does with a matching TGC (see ExtractMatching).
-                    if (format == ImageFormat.TGC)
-                    {
-                        TGC tgc = new TGC(stream, true);
-                        allEntries = tgc.GetAllEntries();
-                        gcHeader = "-"; // A TGC has no disc header (no game ID or game name)
-                    }
-                    else
-                    {
-                        Disc disc = new Disc(stream, true);
-                        allEntries = disc.GetAllEntries();
-                        gcHeader = disc.ToString();
-                    }
+                    // TGC files in it are always read, too: each one is an entry of its own and a folder with contents.
+                    // -TGCAsFile only decides what -Extract does with a matching TGC (see ExtractMatching).
+                    content = ImageContent.Read(stream);
                 }
                 catch (Exception e)
                 {
@@ -467,20 +458,14 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                     return;
                 }
 
-                ShowInput(fileInfo, format + (stream is BlockStream blocks ? " (" + blocks.Format + ")" : ""), gcHeader);
+                // A TGC has no disc header (no game ID or game name)
+                ShowInput(fileInfo, content.Format + (content.Compression != null ? " (" + content.Compression + ")" : ""), content.Disc?.ToString() ?? "-");
+                content.ReportUnreadableTGCs(Log);
 
-                List<FileEntry> list = allEntries.OfType<FileEntry>().ToList();
-
-                // A .tgc that could not be read stays a plain file (see FSEntry.Read). Tell the user why,
-                // otherwise its contents (e.g. the ROMs) are simply missing without any hint.
-                foreach (FileEntry entry in list.Where(e => e.LoadError != null))
-                {
-                    Log.Warning("Could not read \"" + entry.FullName + "\" as TGC. " + entry.LoadError + " It is treated as a normal file.");
-                }
-
+                List<FileEntry> list = content.GetAllFiles().ToList();
                 if (!ListOrExtract(list, stream))
                 {
-                    Log.Error("No supported Ocarina of Time, Master Quest or Majora's Mask ROM found in \"" + fileInfo.Name + "\".");
+                    Log.Error(KnownRoms.GetNotFoundMessage(fileInfo.Name));
                     imageError = true;
                 }
             }

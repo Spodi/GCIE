@@ -30,6 +30,12 @@ namespace GC
             return fileName != null && Names.TryGetValue(fileName, out string name) ? name : null;
         }
 
+        /// <summary>Text for the user if an image contains none of these ROMs.</summary>
+        internal static string GetNotFoundMessage(string imageName)
+        {
+            return "No supported Ocarina of Time, Master Quest or Majora's Mask ROM found in \"" + imageName + "\".";
+        }
+
         /// <summary>All known file names inside of images.</summary>
         public static IEnumerable<string> FileNames => Names.Keys;
     }
@@ -112,20 +118,7 @@ namespace GC
                 return RomByteOrder.Unknown;
             }
             byte[] buffer = new byte[4];
-            long position = stream.Position;
-            try
-            {
-                stream.Seek(entry.FileOffset, SeekOrigin.Begin);
-                if (StreamUtil.ReadBlock(stream, buffer, buffer.Length) < 4)
-                {
-                    return RomByteOrder.Unknown;
-                }
-            }
-            finally
-            {
-                stream.Position = position;
-            }
-            return RomHeader.GetByteOrder(buffer);
+            return StreamUtil.ReadAt(stream, entry.FileOffset, buffer) < 4 ? RomByteOrder.Unknown : RomHeader.GetByteOrder(buffer);
         }
 
         /// <summary>

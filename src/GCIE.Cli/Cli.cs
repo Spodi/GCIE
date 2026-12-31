@@ -144,7 +144,7 @@ namespace GCIE.Cli
         private static bool IsParameterName(string arg)
         {
             // "/" only on Windows: there it is the usual prefix, elsewhere it starts an absolute path
-            return arg.Length > 1 && (arg[0] == '-' || (arg[0] == '/' && Environment.OSVersion.Platform == PlatformID.Win32NT && arg.IndexOf('/', 1) < 0 && arg.IndexOf('\\') < 0));
+            return arg.Length > 1 && (arg[0] == '-' || (arg[0] == '/' && Platform.IsWindows && arg.IndexOf('/', 1) < 0 && arg.IndexOf('\\') < 0));
         }
 
         private static bool LooksLikeNumber(string arg)
@@ -191,9 +191,6 @@ namespace GCIE.Cli
         /// <summary>Set if stdout carries data (e.g. JSON Lines) that must not be mixed with messages.</summary>
         public bool InfoToStdErr { get; set; }
 
-        /// <summary>Set by Error().</summary>
-        public int ErrorCount { get; private set; }
-
         public void Info(string message)
         {
             Write(InfoToStdErr, null, message, null);
@@ -219,10 +216,6 @@ namespace GCIE.Cli
 
         public void Error(string message)
         {
-            lock (sync)
-            {
-                ErrorCount++;
-            }
             Write(true, "ERROR: ", message, ConsoleColor.Red);
         }
 

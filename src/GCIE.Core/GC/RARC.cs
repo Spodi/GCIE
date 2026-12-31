@@ -101,10 +101,24 @@ namespace GC
         /// <summary>Number of files that are compressed on their own (see RARCEntry.GetData).</summary>
         public int CompressedFileCount => Entries.Count(e => !e.IsDirectory && (e.Attributes & RARCAttributes.Compressed) != 0);
 
+        /// <summary>Text for the user about these files, or null if there are none.</summary>
+        internal string GetCompressedFilesMessage()
+        {
+            int count = CompressedFileCount;
+            return count == 0 ? null
+                : count + (count == 1 ? " file in this archive is" : " files in this archive are") + " compressed individually. Extracted files stay compressed in this case.";
+        }
+
         /// <summary>An archive on the disk.</summary>
         public RARC(string file) : this(ReadFile(file))
         {
             filePath = System.IO.Path.GetFullPath(file);
+        }
+
+        /// <summary>An archive that is a whole file. The stream is only borrowed.</summary>
+        public RARC(Stream stream) : this(ReadAll(stream))
+        {
+            filePath = StreamUtil.GetPath(stream);
         }
 
         public RARC(FileInfo file) : this(file.FullName) { }
@@ -192,40 +206,45 @@ namespace GC
             {
                 return false;
             }
-            stream.Seek(entry.FileOffset + offset, SeekOrigin.Begin);
-            return StreamUtil.ReadBlock(stream, buffer, buffer.Length) == buffer.Length;
+            return StreamUtil.ReadAt(stream, entry.FileOffset + offset, buffer) == buffer.Length;
         }
 
         private static byte[] ReadFile(string file)
         {
             using (FileStream stream = StreamUtil.OpenRead(file))
             {
-                return ReadPart(stream, 0, stream.Length, file);
+                return ReadAll(stream);
             }
+        }
+
+        private static byte[] ReadAll(Stream stream)
+        {
+            StreamUtil.AssertReadable(stream);
+            return ReadPart(stream, 0, stream.Length, "Part of the archive could not be read.");
         }
 
         private static byte[] ReadEntry(Stream stream, FileEntry entry)
         {
             StreamUtil.AssertReadable(stream);
-            return ReadPart(stream, entry.FileOffset, entry.Size, entry.FullName);
+            return ReadPart(stream, entry.FileOffset, entry.Size, "Part of \"" + entry.FullName + "\" is missing from the image.");
         }
 
-        private static byte[] ReadPart(Stream stream, long offset, long size, string name)
+        private static byte[] ReadPart(Stream stream, long offset, long size, string missingMessage)
         {
             // Checked first, so a damaged size can't reserve gigabytes of memory
             if (offset + size > stream.Length)
             {
-                throw new EndOfStreamException("Part of \"" + name + "\" is missing from the image.");
+                throw new EndOfStreamException(missingMessage);
             }
             if (size > int.MaxValue / 2)
             {
-                throw new InvalidDataException("\"" + name + "\" is too big to be a RARC archive.");
+                throw new InvalidDataException("The file is too big to be a RARC archive.");
             }
             byte[] result = new byte[size];
             stream.Seek(offset, SeekOrigin.Begin);
             if (StreamUtil.ReadBlock(stream, result, result.Length) != result.Length)
             {
-                throw new EndOfStreamException("Part of \"" + name + "\" is missing from the image.");
+                throw new EndOfStreamException(missingMessage);
             }
             return result;
         }

@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Management.Automation;
 using GC;
 
@@ -13,7 +12,8 @@ namespace GCIE.PowerShell
     {
         protected override void ProcessFile(string path)
         {
-            WriteObject(ImageReader.Read(path, Log, out _));
+            ImageContent content = ImageReader.Read(path, Log);
+            WriteObject((object)content.Disc ?? content.TGC);
         }
     }
 
@@ -71,37 +71,17 @@ namespace GCIE.PowerShell
 
         protected override void BeginProcessing()
         {
-            exporter = new FileExporter(GetUnresolvedProviderPathFromPSPath(string.IsNullOrEmpty(Destination) ? "." : Destination), Force, new CmdletLog(this));
+            exporter = Exporting.CreateExporter(this, Destination, Force);
         }
 
         protected override void ProcessRecord()
         {
             foreach (FileEntry entry in InputObject)
             {
-                try
+                FileInfo written = Exporting.Export(this, exporter, entry);
+                if (written != null && PassThru)
                 {
-                    string relative = exporter.GetTargetPath(entry);
-                    if (!ShouldProcess(entry.FullName, "Extract to \"" + System.IO.Path.Combine(exporter.Destination, relative) + "\""))
-                    {
-                        continue;
-                    }
-                    FileInfo written = exporter.Export(entry, relative);
-                    if (written != null && PassThru)
-                    {
-                        WriteObject(written);
-                    }
-                }
-                catch (PipelineStoppedException)
-                {
-                    throw;
-                }
-                catch (Exception e)
-                {
-                    WriteError(new ErrorRecord(e, "GCIE.ExportFailed", ErrorCategory.WriteError, entry)
-                {
-                    // Shown instead of the message of the exception, which doesn't always name the file
-                    ErrorDetails = new ErrorDetails("Could not extract \"" + entry.FullName + "\". " + Errors.GetInnerMessage(e)),
-                });
+                    WriteObject(written);
                 }
             }
         }
@@ -137,14 +117,13 @@ namespace GCIE.PowerShell
 
         protected override void BeginProcessing()
         {
-            exporter = new FileExporter(ResolveDestination(Destination), Force, Log);
+            exporter = Exporting.CreateExporter(this, Destination, Force);
         }
 
         protected override void ProcessFile(string path)
         {
-            ImageReader.Read(path, Log, out FSEntry[] entries);
             bool found = false;
-            foreach (FileEntry entry in entries.OfType<FileEntry>())
+            foreach (FileEntry entry in ImageReader.Read(path, Log).GetAllFiles())
             {
                 string name = KnownRoms.GetOutputName(entry.Name);
                 if (name == null)
@@ -152,12 +131,7 @@ namespace GCIE.PowerShell
                     continue;
                 }
                 found = true;
-                name = exporter.GetTargetPath(entry, name);
-                if (!ShouldProcess(entry.FullName, "Extract to \"" + System.IO.Path.Combine(exporter.Destination, name) + "\""))
-                {
-                    continue;
-                }
-                FileInfo written = exporter.Export(entry, name);
+                FileInfo written = Exporting.Export(this, exporter, entry, name);
                 if (written != null)
                 {
                     WriteObject(written);
@@ -165,7 +139,7 @@ namespace GCIE.PowerShell
             }
             if (!found)
             {
-                WriteError(new ErrorRecord(new InvalidDataException("No supported Ocarina of Time, Master Quest or Majora's Mask ROM found in \"" + System.IO.Path.GetFileName(path) + "\"."),
+                WriteError(new ErrorRecord(new InvalidDataException(KnownRoms.GetNotFoundMessage(System.IO.Path.GetFileName(path))),
                     "GCIE.NoRomFound", ErrorCategory.ObjectNotFound, path));
             }
         }

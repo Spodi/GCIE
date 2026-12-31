@@ -244,20 +244,8 @@ namespace N64
         /// <summary>Borrows the stream: reads from the start and restores the position afterwards.</summary>
         public static RomByteOrder GetByteOrder(Stream stream)
         {
-            StreamUtil.AssertReadable(stream);
             byte[] buffer = new byte[4];
-            long position = stream.Position;
-            int read;
-            try
-            {
-                stream.Seek(0, SeekOrigin.Begin);
-                read = StreamUtil.ReadBlock(stream, buffer, buffer.Length);
-            }
-            finally
-            {
-                stream.Seek(position, SeekOrigin.Begin);
-            }
-            return read < 4 ? RomByteOrder.Unknown : GetByteOrder(buffer);
+            return StreamUtil.ReadAt(stream, 0, buffer) < 4 ? RomByteOrder.Unknown : GetByteOrder(buffer);
         }
 
         /// <summary>

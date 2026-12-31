@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Management.Automation;
+using GC;
 
 namespace GCIE.PowerShell
 {
@@ -122,85 +122,93 @@ namespace GCIE.PowerShell
             return result;
         }
 
-        /// <summary>Resolves a destination folder like PowerShell does (relative to the current location, may not exist yet).</summary>
-        protected string ResolveDestination(string destination)
+    }
+
+    /// <summary>What the cmdlets that extract files have in common.</summary>
+    internal static class Exporting
+    {
+        /// <summary>Resolves the destination like PowerShell does: relative to the current location, it may not exist yet.</summary>
+        public static FileExporter CreateExporter(PSCmdlet cmdlet, string destination, bool force)
         {
-            return GetUnresolvedProviderPathFromPSPath(string.IsNullOrEmpty(destination) ? "." : destination);
+            string folder = cmdlet.GetUnresolvedProviderPathFromPSPath(string.IsNullOrEmpty(destination) ? "." : destination);
+            return new FileExporter(folder, force, new CmdletLog(cmdlet));
+        }
+
+        /// <summary>
+        /// Extracts a file if -WhatIf and -Confirm allow it. Returns null if it was not written. An error is reported, but doesn't
+        /// stop the cmdlet, so the remaining files still get extracted.
+        /// </summary>
+        public static FileInfo Export(PSCmdlet cmdlet, FileExporter exporter, FileEntry entry, string relativePath = null)
+        {
+            try
+            {
+                string target = exporter.GetTargetPath(entry, relativePath);
+                return cmdlet.ShouldProcess(entry.FullName, "Extract to \"" + System.IO.Path.Combine(exporter.Destination, target) + "\"")
+                    ? exporter.Export(entry, target) : null;
+            }
+            catch (PipelineStoppedException)
+            {
+                throw;
+            }
+            catch (Exception e)
+            {
+                cmdlet.WriteError(new ErrorRecord(e, "GCIE.ExportFailed", ErrorCategory.WriteError, entry)
+                {
+                    // Shown instead of the message of the exception, which doesn't always name the file
+                    ErrorDetails = new ErrorDetails("Could not extract \"" + entry.FullName + "\". " + Errors.GetInnerMessage(e)),
+                });
+                return null;
+            }
         }
     }
 
     internal static class ImageReader
     {
-        /// <summary>
-        /// Reads a GameCube image or TGC file with all its entries (TGC files are always read, also nested ones).
-        /// Warns about TGC files that could not be read.
-        /// </summary>
-        public static object Read(string path, ILog log, out GC.FSEntry[] entries)
+        /// <summary>Reads a GameCube image or TGC file. Warns about TGC files in it that could not be read.</summary>
+        public static ImageContent Read(string path, ILog log)
         {
-            object image;
-            using (Stream stream = GC.ImageFile.OpenRead(path))
+            using (Stream stream = ImageFile.OpenRead(path))
             {
-                switch (GC.ImageFile.GetFormat(stream))
+                if (!(stream is BlockStream) && ImageFile.GetFormat(stream) == ImageFormat.Unknown)
                 {
-                    case GC.ImageFormat.GCM:
-                        GC.Disc disc = new GC.Disc(stream, true);
-                        entries = disc.GetAllEntries();
-                        image = disc;
-                        break;
-                    case GC.ImageFormat.TGC:
-                        GC.TGC tgc = new GC.TGC(stream, true);
-                        entries = tgc.GetAllEntries();
-                        image = tgc;
-                        break;
-                    default:
-                        string name = "\"" + System.IO.Path.GetFileName(path) + "\"";
-                        if (stream is GC.BlockStream)
-                        {
-                            throw new InvalidDataException(name + " does not contain a GameCube disc.");
-                        }
-                        if (IsArchive(path))
-                        {
-                            throw new NotSupportedException(name + " is a RARC archive. Use Get-GCFile to list its files.");
-                        }
-                        throw new InvalidDataException(name + " is not supported. This command reads GameCube images.");
+                    string name = "\"" + System.IO.Path.GetFileName(path) + "\"";
+                    if (RARC.IsRARC(stream))
+                    {
+                        throw new NotSupportedException(name + " is a RARC archive. Use Get-GCFile to list its files.");
+                    }
+                    throw new InvalidDataException(name + " is not supported. This command reads GameCube images.");
                 }
+                ImageContent content = ImageContent.Read(stream);
+                content.ReportUnreadableTGCs(log);
+                return content;
             }
-            foreach (GC.FSEntry entry in entries)
-            {
-                if (entry is GC.FileEntry file && file.LoadError != null)
-                {
-                    log.Warning("Could not read \"" + file.FullName + "\" as TGC. " + file.LoadError + " It is treated as a normal file.");
-                }
-            }
-            return image;
         }
 
         /// <summary>The files of a GameCube image, a TGC file (see Read) or a RARC archive.</summary>
-        public static GC.FileEntry[] ReadFiles(string path, ILog log)
+        public static FileEntry[] ReadFiles(string path, ILog log)
         {
-            if (GC.ImageFile.GetFormat(path) != GC.ImageFormat.Unknown)
+            if (ImageFile.GetFormat(path) != ImageFormat.Unknown)
             {
-                Read(path, log, out GC.FSEntry[] entries);
-                return entries.OfType<GC.FileEntry>().ToArray();
+                return Read(path, log).GetAllFiles();
             }
-            string name = System.IO.Path.GetFileName(path);
+            string name = "\"" + System.IO.Path.GetFileName(path) + "\"";
             if (!IsArchive(path))
             {
-                throw new InvalidDataException("\"" + name + "\" is not supported. This command reads GameCube images and RARC archives.");
+                throw new InvalidDataException(name + " is not supported. This command reads GameCube images and RARC archives.");
             }
-            GC.RARC archive;
+            RARC archive;
             try
             {
-                archive = new GC.RARC(path);
+                archive = new RARC(path);
             }
             catch (Exception e)
             {
-                throw new InvalidDataException("Could not read the archive \"" + name + "\". " + Errors.GetInnerMessage(e), e);
+                throw new InvalidDataException("Could not read the archive " + name + ". " + Errors.GetInnerMessage(e), e);
             }
-            int compressed = archive.CompressedFileCount;
-            if (compressed > 0)
+            string hint = archive.GetCompressedFilesMessage();
+            if (hint != null)
             {
-                log.Info(compressed + (compressed == 1 ? " file in \"" : " files in \"") + name + (compressed == 1 ? "\" is" : "\" are") + " compressed individually. Extracted files stay compressed in this case.");
+                log.Info(name + ": " + hint);
             }
             return archive.GetFiles();
         }
@@ -209,7 +217,7 @@ namespace GCIE.PowerShell
         {
             using (FileStream stream = StreamUtil.OpenRead(path))
             {
-                return GC.RARC.IsRARC(stream);
+                return RARC.IsRARC(stream);
             }
         }
     }

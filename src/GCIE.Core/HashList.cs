@@ -310,23 +310,24 @@ namespace GCIE
 
         private static string GetText(HttpClient client, string uri)
         {
-            using (HttpResponseMessage response = Send(client, uri))
+            using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, uri))
+            using (HttpResponseMessage response = Send(client, request))
             {
                 response.EnsureSuccessStatusCode();
                 return response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
             }
         }
 
-        /// <summary>Sends a GET request. A timeout gets a readable message instead of "A task was canceled".</summary>
-        private static HttpResponseMessage Send(HttpClient client, string uri)
+        /// <summary>Sends a request. A timeout gets a readable message instead of "A task was canceled".</summary>
+        private static HttpResponseMessage Send(HttpClient client, HttpRequestMessage request)
         {
             try
             {
-                return client.GetAsync(uri).GetAwaiter().GetResult();
+                return client.SendAsync(request).GetAwaiter().GetResult();
             }
             catch (TaskCanceledException e)
             {
-                throw new TimeoutException("The request to " + new Uri(uri).Host + " timed out after " + WebTimeout.TotalSeconds + " seconds.", e);
+                throw new TimeoutException("The request to " + request.RequestUri.Host + " timed out after " + WebTimeout.TotalSeconds + " seconds.", e);
             }
         }
 
@@ -407,14 +408,7 @@ namespace GCIE
                 using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, uri))
                 {
                     request.Headers.Accept.ParseAdd("application/vnd.github+json");
-                    try
-                    {
-                        response = client.SendAsync(request).GetAwaiter().GetResult();
-                    }
-                    catch (TaskCanceledException e)
-                    {
-                        throw new TimeoutException("The request to " + new Uri(uri).Host + " timed out after " + WebTimeout.TotalSeconds + " seconds.", e);
-                    }
+                    response = Send(client, request);
                 }
                 if (!response.IsSuccessStatusCode)
                 {

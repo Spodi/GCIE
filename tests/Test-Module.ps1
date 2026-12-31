@@ -132,6 +132,10 @@ try {
     Get-GCFile $cut -Filter '*zelda2e.n64' -WarningAction SilentlyContinue | Export-GCFile -Destination $WorkFolder -Force -ErrorAction SilentlyContinue -ErrorVariable exportError
     Assert ("$exportError" -eq 'Could not extract "/zelda2e.n64". Part of this file is missing from the image.') "Export-GCFile: incomplete file reported ($exportError)"
 
+    $exportError = $null
+    $written = @(Export-GCN64Rom $cut -Destination (Join-Path $WorkFolder 'cutRoms') -WarningAction SilentlyContinue -ErrorAction SilentlyContinue -ErrorVariable exportError)
+    Assert ($written.Count -eq 2 -and "$exportError" -eq 'Could not extract "/zelda2e.n64". Part of this file is missing from the image.') "Export-GCN64Rom: incomplete ROM reported, the others extracted ($($written.Count))"
+
     # A size of the file table that is too big: reported as damaged, before memory is reserved for it
     $big = Join-Path $WorkFolder 'big-table.gcm'
     $imageBytes[0x428] = 0xFF

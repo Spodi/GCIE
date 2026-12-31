@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace GCIE
@@ -106,6 +107,25 @@ namespace GCIE
             return total;
         }
 
+        /// <summary>
+        /// Reads from the given position and restores the old one afterwards. Returns the number of bytes read, which is only
+        /// smaller than the buffer at the end of the stream.
+        /// </summary>
+        public static int ReadAt(Stream stream, long offset, byte[] buffer)
+        {
+            AssertReadable(stream);
+            long position = stream.Position;
+            try
+            {
+                stream.Seek(offset, SeekOrigin.Begin);
+                return ReadBlock(stream, buffer, buffer.Length);
+            }
+            finally
+            {
+                stream.Seek(position, SeekOrigin.Begin);
+            }
+        }
+
         /// <summary>Returns the path of the file behind a stream, or null if it has none (e.g. a MemoryStream).</summary>
         public static string GetPath(Stream stream)
         {
@@ -187,6 +207,12 @@ namespace GCIE
         }
     }
 
+    internal static class Platform
+    {
+        public static bool IsWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+        public static bool IsMacOS => RuntimeInformation.IsOSPlatform(OSPlatform.OSX);
+    }
+
     /// <summary>
     /// How paths on disk are compared: case-insensitive on Windows and macOS (as their usual file systems NTFS and APFS
     /// are), case-sensitive on all other systems (Linux). Exceptions, like a case-sensitive APFS volume or a Windows
@@ -194,9 +220,7 @@ namespace GCIE
     /// </summary>
     public static class PathComparison
     {
-        public static readonly bool IgnoreCase =
-            System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows)
-            || System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.OSX);
+        public static readonly bool IgnoreCase = Platform.IsWindows || Platform.IsMacOS;
 
         /// <summary>For string.Equals, StartsWith and the like.</summary>
         public static StringComparison Comparison => IgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -220,7 +244,7 @@ namespace GCIE
         /// <summary>Whether the names in this folder have to follow the rules of Windows. The folder does not have to exist yet.</summary>
         public static bool HasWindowsRules(string folder)
         {
-            if (System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows))
+            if (Platform.IsWindows)
             {
                 return true;
             }
@@ -243,7 +267,7 @@ namespace GCIE
         /// <summary>
         /// Makes a name from an image safe as a single part of a path: "." and ".." would lead to another folder. With the
         /// rules of Windows, also replaces the characters that are not allowed there, and a dot or space at the end, which
-        /// Windows would silently remove.
+        /// Windows would silently remove. The web app has the same rules for the names in a ZIP (safeName in zip.js).
         /// </summary>
         public static string GetSafeName(string name, bool windowsRules)
         {
@@ -289,7 +313,7 @@ namespace GCIE
                 {
                     return Path.GetFullPath(custom);
                 }
-                if (System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows))
+                if (Platform.IsWindows)
                 {
                     return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GCIE");
                 }
@@ -298,7 +322,7 @@ namespace GCIE
                 {
                     home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
                 }
-                if (System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.OSX))
+                if (Platform.IsMacOS)
                 {
                     return Path.Combine(home, "Library", "Caches", "GCIE");
                 }
