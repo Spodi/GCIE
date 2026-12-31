@@ -235,8 +235,7 @@ namespace GCIE
                 log.Error("Could not read \"" + file.Name + "\". " + Errors.GetInnerMessage(e));
                 error = true;
             }
-            if (order == N64.RomByteOrder.BigEndian
-                || (order == N64.RomByteOrder.Unknown && string.Equals(file.Extension, ".z64", StringComparison.OrdinalIgnoreCase)))
+            if (N64.RomHeader.IsReadable(order, file.Name))
             {
                 try
                 {

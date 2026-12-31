@@ -304,6 +304,16 @@ def test(browser, url, images, work):
     swapped.write_bytes(b''.join(rom[i:i + 2][::-1] for i in range(0, len(rom), 2)))
     app.open(swapped)
     check('Convert this ROM first' in app.matches()[0], 'Byte-swapped ROM: hint to convert it', app.matches())
+    # Valid ROMs can start with other bytes. Then the extension decides, but not for an image.
+    unknown = work / 'unknown.n64'
+    unknown.write_bytes(bytes(4) + rom[4:])
+    app.open(unknown)
+    check(app.matches() == ['Not in any list of supported ROMs'] and 'unknown byte order' in page.text_content('.rom .meta') and
+          'NZL' not in page.text_content('.rom .meta'), 'ROM with unknown first bytes: checked, without reading its header', page.text_content('#roms'))
+    named = work / 'image.n64'
+    named.write_bytes((images / 'standalone.tgc').read_bytes())
+    app.open(named)
+    check(page.text_content('#kind') == 'TGC image', 'Image named like a ROM: opened as image', page.text_content('#kind'))
     # Cut off in the middle of the last file, the ROM of Majora's Mask
     truncated = work / 'truncated.gcm'
     truncated.write_bytes(image[:start + 100])

@@ -41,8 +41,9 @@ namespace GCIE.Web
             image = null;
             Stream stream = new BrowserFileStream(size);
             JsonObject result = new JsonObject { { "FileName", name } };
-            RomByteOrder order = size >= 4 ? RomHeader.GetByteOrder(stream) : RomByteOrder.Unknown;
-            if (order != RomByteOrder.Unknown || name.EndsWith(".z64", StringComparison.OrdinalIgnoreCase))
+            RomByteOrder order = RomHeader.GetByteOrder(stream);
+            // The content decides first: an image or archive stays one, even if it is named like a ROM
+            if (RomHeader.IsRom(order, name) && ImageFile.GetFormat(stream) == ImageFormat.Unknown && !RARC.IsRARC(stream))
             {
                 result["Kind"] = "N64 ROM";
                 result["Files"] = 1;
@@ -289,7 +290,7 @@ namespace GCIE.Web
                 { "Name", name }, { "Path", path }, { "Offset", offset }, { "Size", size }, { "ByteOrder", order.ToString() },
                 { "InFile", offset + size <= stream.Length },
             };
-            if ((order == RomByteOrder.BigEndian || order == RomByteOrder.Unknown) && size >= RomHeader.Length)
+            if (RomHeader.IsReadable(order, name) && size >= RomHeader.Length)
             {
                 byte[] bytes = new byte[RomHeader.Length];
                 stream.Seek(offset, SeekOrigin.Begin);

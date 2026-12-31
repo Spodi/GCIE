@@ -350,7 +350,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 return false;
             }
             // Without known first bytes, a file still counts as a ROM if it has one of the usual extensions
-            if (romOrder != N64.RomByteOrder.Unknown || FileExporter.IsRomFileName(fullPath))
+            if (N64.RomHeader.IsRom(romOrder, fullPath))
             {
                 if (extract != null || literalExtract != null || listFiles != null)
                 {
@@ -371,7 +371,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
         /// </summary>
         private static void StartHashCheckFor(IEnumerable<string> outputNames)
         {
-            if (outputNames.Any(FileExporter.IsRomFileName))
+            if (outputNames.Any(N64.RomHeader.HasRomExtension))
             {
                 GetHashCheck();
             }
@@ -933,7 +933,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 return;
             }
             imageWritten = true;
-            if (FileExporter.IsRomFileName(file.Name))
+            if (N64.RomHeader.HasRomExtension(file.Name))
             {
                 GetHashCheck().Add(file.FullName, false);
             }

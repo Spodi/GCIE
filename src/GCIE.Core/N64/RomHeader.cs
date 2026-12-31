@@ -260,6 +260,33 @@ namespace N64
             return read < 4 ? RomByteOrder.Unknown : GetByteOrder(buffer);
         }
 
+        /// <summary>
+        /// Whether a file counts as an N64 ROM: by its first bytes or, as valid ROMs can start differently, by its extension.
+        /// </summary>
+        public static bool IsRom(RomByteOrder order, string fileName)
+        {
+            return order != RomByteOrder.Unknown || HasRomExtension(fileName);
+        }
+
+        /// <summary>
+        /// Whether the header of a ROM can be read, which needs the native byte order. With unknown first bytes, only the
+        /// extension .z64 says that.
+        /// </summary>
+        public static bool IsReadable(RomByteOrder order, string fileName)
+        {
+            return order == RomByteOrder.BigEndian
+                || order == RomByteOrder.Unknown && fileName.EndsWith(".z64", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Whether the file name has one of the extensions of N64 ROMs (.z64, .v64, .n64).</summary>
+        public static bool HasRomExtension(string fileName)
+        {
+            // Not Path.GetExtension: in .NET Framework it throws if a name from an image has characters like "|"
+            return fileName.EndsWith(".z64", StringComparison.OrdinalIgnoreCase)
+                || fileName.EndsWith(".v64", StringComparison.OrdinalIgnoreCase)
+                || fileName.EndsWith(".n64", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>Byte order by the first 4 bytes of a ROM.</summary>
         public static RomByteOrder GetByteOrder(byte[] buffer)
         {

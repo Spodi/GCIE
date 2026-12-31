@@ -89,15 +89,6 @@ namespace GC
             return dir.Length > 0 ? dir + "/" + leaf : leaf;
         }
 
-        /// <summary>Whether the file name has one of the extensions of N64 ROMs (.z64, .v64, .n64).</summary>
-        public static bool IsRomFileName(string fileName)
-        {
-            // Not Path.GetExtension: in .NET Framework it throws if a name from an image has characters like "|"
-            return fileName.EndsWith(".z64", StringComparison.OrdinalIgnoreCase)
-                || fileName.EndsWith(".v64", StringComparison.OrdinalIgnoreCase)
-                || fileName.EndsWith(".n64", StringComparison.OrdinalIgnoreCase);
-        }
-
         /// <summary>
         /// The extension that the N64 community uses for a byte order: .z64 for big-endian, .v64 for byte-swapped and
         /// .n64 for word-swapped (little-endian) ROMs. null if the order is unknown.
@@ -148,7 +139,7 @@ namespace GC
             {
                 relativePath = GetOutputRelativePath(entry);
             }
-            if (IsRomFileName(relativePath))
+            if (RomHeader.HasRomExtension(relativePath))
             {
                 string extension = GetRomExtension(GetRomByteOrder(entry, stream));
                 if (extension != null)
@@ -288,7 +279,7 @@ namespace GC
             string message = "Saved \"" + entry.FullName + "\" as \"" + relativePath + "\"";
             // Explain a changed extension of a ROM, as it is not obvious why .n64 became .z64
             string extension = System.IO.Path.GetExtension(name);
-            if (IsRomFileName(name) && !entry.Name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+            if (RomHeader.HasRomExtension(name) && !entry.Name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
             {
                 message += string.Equals(extension, ".z64", StringComparison.OrdinalIgnoreCase) ? " (big-endian)"
                     : string.Equals(extension, ".v64", StringComparison.OrdinalIgnoreCase) ? " (byte-swapped)" : " (word-swapped)";
