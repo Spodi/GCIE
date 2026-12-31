@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Saves the list of all files of a GameCube image as a CSV file, e.g. to open it in a spreadsheet.
+Saves the list of all files of a GameCube image or RARC archive as a CSV file, e.g. to open it in a spreadsheet.
 
 .DESCRIPTION
 Example for the GCIE module: the objects of Get-GCFile are reduced to a few properties and passed to Export-Csv.
@@ -11,7 +11,7 @@ Works in Windows PowerShell 5.1 and PowerShell 7.
 #>
 [CmdletBinding()]
 param (
-    # A GameCube image or TGC file.
+    # A GameCube image, TGC file or RARC archive.
     [Parameter(Mandatory, Position = 0)]
     [string] $LiteralPath,
     # The CSV file to write.

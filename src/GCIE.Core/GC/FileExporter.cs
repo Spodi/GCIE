@@ -8,7 +8,7 @@ namespace GC
 {
     /// <summary>
     /// The N64 ROMs that GameCube releases contain, by their file name inside of the image, and the name they get when
-    /// they are extracted. Names ignore case, like the hashtable keys in the PowerShell version.
+    /// they are extracted. The case of the names is ignored.
     /// </summary>
     public static class KnownRoms
     {
@@ -79,8 +79,8 @@ namespace GC
 
         /// <summary>
         /// Path of an entry relative to the output folder: the folder structure of the image. Files inside a .tgc go into
-        /// a folder named like the .tgc (including its extension). The extension of ROMs is only decided by Export, as it
-        /// depends on their content (see GetRomExtension).
+        /// a folder named like the .tgc (including its extension). Export can still change it: names that are not possible in the
+        /// output folder, and the extension of ROMs, which depends on their content.
         /// </summary>
         public static string GetOutputRelativePath(FSEntry entry)
         {

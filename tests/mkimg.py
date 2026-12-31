@@ -1,9 +1,13 @@
-"""Builds small synthetic GameCube test images (GCM with embedded TGCs, a GCM with ROMs in every byte order, a GCM with
-names that point outside of the output folder, two GCMs with names that are not possible on Windows or lead to the same file, a standalone TGC, and the first image as CISO, GCZ and RVZ) and a RARC archive, plain and compressed with Yaz0 and Yay0.
+"""Builds small synthetic test files:
+- test.gcm: a GameCube image with embedded TGCs, also as CISO, GCZ and RVZ, and one of the TGCs as standalone.tgc
+- roms.gcm: ROMs in every byte order
+- traversal.gcm, paths.gcm, names.gcm: names that lead out of the output folder, lead to the same file or are not possible on Windows
+- plain.arc, packed.szs, packed.szp: a RARC archive, plain and compressed with Yaz0 and Yay0
+- archives.gcm, archives.gcz: an image with archives in it
 
 Usage: python3 -I mkimg.py <outdir>
 
-The ROMs are random data with a plausible N64 header. Used by Test-Build.ps1.
+The ROMs are random data with a plausible N64 header. Used by Test-Build.ps1, Test-Module.ps1 and test_webapp.py.
 """
 import hashlib
 import os

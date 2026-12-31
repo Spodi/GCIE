@@ -1,6 +1,6 @@
 # Builds the web app (src/GCIE.Web) and tests it in Chromium and Firefox (tests/test_webapp.py).
 # On main, it is published at https://spodi.github.io/GCIE/ if all tests pass.
-# Separate from build.yml, because the web app is not part of the archives and releases yet.
+# Separate from build.yml, because the web app is published on its own and is not part of the releases.
 name: Web app
 
 on:

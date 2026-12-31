@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Searches the file systems of one or more GameCube images, including the contents of TGC files.
+Searches the files of one or more GameCube images, including the contents of TGC files, or of RARC archives.
 
 .DESCRIPTION
 Example for the GCIE module: Get-GCFile lists the files of every image, the results are filtered by size and returned
@@ -14,7 +14,7 @@ with the name of the image they are in. Works in Windows PowerShell 5.1 and Powe
 #>
 [CmdletBinding()]
 param (
-    # GameCube images or TGC files. Wildcards are allowed.
+    # GameCube images, TGC files or RARC archives. Wildcards are allowed.
     [Parameter(Mandatory, Position = 0)]
     [string[]] $Path,
     # Wildcard pattern for the full path inside of the image, e.g. '*.thp' or '/tgc/*'.

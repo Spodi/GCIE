@@ -9,7 +9,7 @@ using GC;
 namespace GCIE.Cli
 {
     /// <summary>
-    /// GameCube Image Extractor. Port of GCIE-PS.ps1 and validateHMHash.ps1, see docs/Command-Line.md for the parameters and exit codes.
+    /// GameCube Image Extractor. Port of the PowerShell version (branch powershell_2026). See docs/Command-Line.md for the parameters and exit codes.
     /// </summary>
     internal static class Program
     {
@@ -51,7 +51,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
         private static bool imageError;
         private static bool imageWritten;
 
-        // Writes the files below the output folder (one per run, so each blocking file is only reported once)
+        // Writes the files below the output folder (one per run, as it remembers what it has already written and reported)
         private static FileExporter exporter;
         private static HashCheck hashCheck;
 
@@ -239,7 +239,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
             }
         }
 
-        /// <summary>-UpdateHashes: only updates the lists of supported ROMs (exit codes like validateHMHash.ps1 -UpdateHashes).</summary>
+        /// <summary>-UpdateHashes: only updates the lists of supported ROMs. Returns the exit code.</summary>
         private static int UpdateHashes()
         {
             HashList hashes = new HashList(AppPaths.CacheDirectory, Log);
@@ -301,8 +301,8 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
         }
 
         /// <summary>
-        /// Handles one file: GameCube image or TGC -> extract or list, N64 ROM -> verify (queued). Returns false if the
-        /// file could not be handled at all. Errors while extracting set imageError instead.
+        /// Handles one file: GameCube image, TGC or RARC archive -> extract or list, N64 ROM -> verify (queued). Returns false if
+        /// the file could not be handled at all. Errors while extracting set imageError instead.
         /// </summary>
         private static bool ProcessFile(string path, out bool isRom)
         {
@@ -692,7 +692,6 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
                 {
                     Log.Error("No file matches the regular expression \"" + extract + "\".");
                 }
-                // Nothing to extract
                 imageError = true;
             }
         }
@@ -776,7 +775,7 @@ Exit codes: 0 = no errors, 1 = no file could be processed, 2 = errors, but at le
         /// <summary>
         /// The paths for -LiteralExtract from standard input. By the first character: a JSON array (FileList.json of
         /// -ListFiles Json), JSON Lines (-ListFiles JsonLines) or one path per line. From JSON the full path is taken
-        /// (FullName, or Path and Name as written by the PowerShell version).
+        /// (FullName, or Path and Name, as FileList.json has no FullName).
         /// </summary>
         private static List<string> ReadImagePathList(string text)
         {

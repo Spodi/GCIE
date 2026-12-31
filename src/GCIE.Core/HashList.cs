@@ -11,10 +11,10 @@ using System.Threading.Tasks;
 
 namespace GCIE
 {
-    /// <summary>Receives the messages of the classes in this library (the console programs print them).</summary>
+    /// <summary>Receives the messages of the classes in this library. The program, the PowerShell module and the web app show them in their own way.</summary>
     public interface ILog
     {
-        /// <summary>Normal information for the user (Write-Host in the PowerShell version).</summary>
+        /// <summary>Normal information for the user.</summary>
         void Info(string message);
         void Verbose(string message);
         void Warning(string message);
@@ -222,7 +222,7 @@ namespace GCIE
                 return null;
             }
             // The header is read from ROMs in the native byte order (z64). Their first bytes are usually 0x80371240,
-            // but valid ROMs can start differently, so a .z64 file is read in any case (like before).
+            // but valid ROMs can start differently, so a .z64 file is read in any case.
             // Byte-swapped ROMs (v64, n64) are only hashed: their header can't be read, but that is no error.
             N64.RomHeader header = null;
             N64.RomByteOrder order = N64.RomByteOrder.Unknown;

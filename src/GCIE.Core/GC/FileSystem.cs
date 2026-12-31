@@ -96,7 +96,7 @@ namespace GC
             return FullName;
         }
 
-        /// <summary>Returns the entries and, recursively, the entries of every TGC among them (used by Disc and TGC).</summary>
+        /// <summary>Returns the entries and, recursively, the entries of every TGC among them.</summary>
         internal static FSEntry[] Flatten(IEnumerable<FSEntry> entries)
         {
             List<FSEntry> result = new List<FSEntry>();

@@ -11,7 +11,7 @@ Exit code: 0 if all checks passed, 1 otherwise.
 param (
     # Unpacked PowerShell archive (contains the folders GCIE and examples)
     [Parameter(Mandatory)] [string] $ArchiveRoot,
-    # Folder with test.gcm and standalone.tgc from mkimg.py
+    # Folder with the test images from mkimg.py
     [Parameter(Mandatory)] [string] $ImageFolder,
     # Empty folder for output files
     [Parameter(Mandatory)] [string] $WorkFolder

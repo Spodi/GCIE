@@ -307,7 +307,7 @@ namespace GCIE.Cli
             return sb.ToString();
         }
 
-        /// <summary>Formats the result of a ROM check like the objects of the PowerShell version (Format-List).</summary>
+        /// <summary>Formats the result of a ROM check like Test-N64Rom shows it (Format-List).</summary>
         public static string FormatResult(RomCheckResult result)
         {
             List<KeyValuePair<string, string>> items = new List<KeyValuePair<string, string>>
